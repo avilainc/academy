@@ -25,6 +25,10 @@ Em um navegador desktop com os recursos de captura disponíveis, preencha os tr�
 
 A captura usa áudio do microfone. A seleção de tela depende do navegador. O estúdio grava as partes em IndexedDB durante a captura e monta o arquivo para revisão ao finalizar. Use aulas curtas no piloto e baixe uma cópia. Fechar a aba perde o intervalo que ainda não foi entregue pelo gravador ou confirmado no armazenamento local. As partes já confirmadas podem ser recuperadas como trecho parcial. Limpar os dados do navegador remove os rascunhos. Esta versão se destina a desenvolvimento local.
 
+## Análise de produto
+
+O diretório `analytics` contém o Ávila Analytics, serviço de análise de produto para a Academy e os demais produtos do ecossistema. Ele coleta eventos sem cookies e mostra visão geral de tráfego, fluxo de eventos, funis, perfis com jornada e sessões. Execute `npm run analytics:seed` e `npm run analytics` e abra http://localhost:3100. Arquitetura, privacidade, segurança e pendências estão em [analytics/README.md](analytics/README.md).
+
 ## Estrutura e verificação
 
 - `server.ts` resolve a marca e serve os arquivos da interface.

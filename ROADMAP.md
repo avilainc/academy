@@ -15,6 +15,12 @@
 - Implementadas pausa, retomada, prévia antes da captura, encerramento da prévia com liberação de dispositivos e indicador do nível do microfone. A seleção de uma câmera ou microfone específico ainda utiliza o padrão do navegador.
 - Aceite: o Abraão consegue gravar em um computador e revisar em outro. Um produtor da academia de teste só acessa os próprios cursos e arquivos.
 
+## 2.1 Análise de produto — implementado localmente
+
+- Implementado o Ávila Analytics em `analytics`: coleta sem cookies por navegador e servidor, sessões, identificação que une a navegação anônima ao perfil, visão geral com comparação de períodos, fluxo e estatísticas de eventos, funis com janela e condições, perfis com jornada e sessões. Interface inspirada nos padrões do OpenPanel, sem reutilizar código AGPL.
+- Pendente login OIDC no painel, instalação do rastreador na Academy com identificação pelo `sub`, evento de pagamento pelo webhook e política de retenção.
+- Aceite: o produtor vê de onde vêm os alunos, em que etapa da compra eles desistem e a jornada de cada aluno identificado.
+
 ## 3. Publicação e área do aluno
 
 - Implementados estado publicado/rascunho, matrícula manual por subject OIDC, revogação/reativação e autorização de mídia por matrícula e academia. Implementados anexos autorizados por matrícula e publicação. Pendente validação com contas reais.
