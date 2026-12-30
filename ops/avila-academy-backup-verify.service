@@ -1,0 +1,13 @@
+[Unit]
+Description=Verify the latest Ávila Academy external backup
+After=avila-academy-backup.service
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/avila-academy/app
+EnvironmentFile=/opt/avila-academy/config/academy.env
+ExecStart=/bin/sh -c 'latest=$(ls -1t backups/postgres-*.json | head -n 1) && /usr/bin/node scripts/verify-backup-postgres.mjs "$latest" && /usr/bin/node scripts/verify-backup-restore.mjs "$latest"'
+NoNewPrivileges=true
+PrivateTmp=true
+

@@ -53,6 +53,43 @@ def main():
     psql(filename=migration, database=DATABASE)
     # A repeated migration must keep the same schema and application permissions.
     psql(filename=migration, database=DATABASE)
+    follow_up = migration.with_name("002-training-commercial.sql")
+    if follow_up.exists():
+        psql(filename=follow_up, database=DATABASE)
+        psql(filename=follow_up, database=DATABASE)
+    extensions = migration.with_name("003-commercial-extensions.sql")
+    if extensions.exists():
+        psql(filename=extensions, database=DATABASE)
+    commissions = migration.with_name("004-affiliate-commissions.sql")
+    if commissions.exists():
+        psql(filename=commissions, database=DATABASE)
+    products = migration.with_name("004-products.sql")
+    if products.exists():
+        psql(filename=products, database=DATABASE)
+    audit = migration.with_name("005-commercial-audit.sql")
+    if audit.exists():
+        psql(filename=audit, database=DATABASE)
+    template = migration.with_name("006-academy-template.sql")
+    if template.exists():
+        psql(filename=template, database=DATABASE)
+    theme = migration.with_name("007-academy-theme.sql")
+    if theme.exists():
+        psql(filename=theme, database=DATABASE)
+    notifications = migration.with_name("008-notifications.sql")
+    if notifications.exists():
+        psql(filename=notifications, database=DATABASE)
+    domains = migration.with_name("009-domain-provider.sql")
+    if domains.exists():
+        psql(filename=domains, database=DATABASE)
+    suppressions = migration.with_name("010-newsletter-suppressions.sql")
+    if suppressions.exists():
+        psql(filename=suppressions, database=DATABASE)
+    policy_fix = migration.with_name("011-fix-notification-tenant-policies.sql")
+    if policy_fix.exists():
+        psql(filename=policy_fix, database=DATABASE)
+    scheduling = migration.with_name("012-newsletter-scheduling.sql")
+    if scheduling.exists():
+        psql(filename=scheduling, database=DATABASE)
     psql("""INSERT INTO academy.academies(id,name) VALUES('abraao','Academia do Abraão') ON CONFLICT(id) DO NOTHING;
     INSERT INTO academy.domains(hostname,tenant) VALUES('academy.avilaops.com','abraao') ON CONFLICT(hostname) DO NOTHING;""", database=DATABASE)
     psql(filename=verification, database=DATABASE)
@@ -64,7 +101,7 @@ def main():
     if result.returncode or result.stdout.strip() != "academy_app|academy_db|0":
         raise RuntimeError("A conexão do usuário da aplicação não passou na verificação.")
     print("academy_db provisionado. Migração repetível, RLS, vínculos e credencial da aplicação verificados.")
-    print("O runtime ainda usa SQLite; a conexão e a migração dos dados do aplicativo permanecem pendentes.")
+    print("Os schemas de treinamentos, operação comercial e extensões comerciais foram aplicados quando os arquivos estavam disponíveis.")
 
 
 if __name__ == "__main__":

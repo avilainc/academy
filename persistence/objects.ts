@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, writeFile, readFile, link, rm } from 'node:fs/promises';
+import { mkdir, writeFile, readFile, link, rm, readdir } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
-import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
 
 export const sha256 = data => createHash('sha256').update(data).digest('hex');
 
@@ -42,6 +42,22 @@ export class FileObjects {
 
   async get(key) { return readFile(this.path(key)); }
   async delete(key) { await rm(this.path(key), { force: true }); }
+  async list(prefix) {
+    if (typeof prefix !== 'string' || !/^[a-z0-9][a-z0-9-]{1,62}\/$/.test(prefix)) throw new Error('Prefixo de objeto inválido.');
+    const root = resolve(this.root, prefix.slice(0, -1));
+    const result = [];
+    async function walk(directory, relative) {
+      let entries = [];
+      try { entries = await readdir(directory, { withFileTypes: true }); } catch (error) { if (error.code === 'ENOENT') return; throw error; }
+      for (const entry of entries) {
+        const child = `${relative}/${entry.name}`;
+        if (entry.isDirectory()) await walk(resolve(directory, entry.name), child);
+        else if (entry.isFile()) result.push(child);
+      }
+    }
+    await walk(root, prefix.slice(0, -1));
+    return result.sort();
+  }
 }
 
 // Credentials stay on the server. Bucket has no public domain, r2.dev access or browser URLs.
@@ -98,6 +114,17 @@ export class R2Objects {
     validKey(key);
     await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }),
       { abortSignal: AbortSignal.timeout(30000) });
+  }
+  async list(prefix) {
+    if (typeof prefix !== 'string' || !/^[a-z0-9][a-z0-9-]{1,62}\/$/.test(prefix)) throw new Error('Prefixo de objeto inválido.');
+    const keys = [];
+    let token;
+    do {
+      const response = await this.client.send(new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, ContinuationToken: token }), { abortSignal: AbortSignal.timeout(30000) });
+      for (const item of response.Contents ?? []) if (item.Key) keys.push(item.Key);
+      token = response.IsTruncated ? response.NextContinuationToken : undefined;
+    } while (token);
+    return keys.sort();
   }
   close() { this.client.destroy(); }
 }

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { platform } from 'node:os';
 import { join } from 'node:path';
 import { FileObjects, R2Objects, sha256 } from '../persistence/objects.ts';
 
@@ -13,7 +14,7 @@ test('objetos locais são privados, imutáveis e impedem travessia de diretório
   const data = Buffer.from('conteúdo privado');
   await Promise.all(Array.from({length:3},() => objects.put(key,data,sha256(data))));
   assert.deepEqual(await objects.get(key),data);
-  assert.equal((await stat(join(directory,key))).mode & 0o777,0o600);
+  if (platform() !== 'win32') assert.equal((await stat(join(directory,key))).mode & 0o777,0o600);
   const other = Buffer.from('outro');
   await assert.rejects(objects.put(key,other,sha256(other)),/divergente/);
   assert.deepEqual(await objects.get(key),data);
@@ -24,6 +25,17 @@ test('objetos locais são privados, imutáveis e impedem travessia de diretório
   }
   await objects.delete(key);
   await assert.rejects(objects.get(key),{code:'ENOENT'});
+});
+
+test('listagem de objetos fica limitada ao prefixo da academia', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'academy-objects-list-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const objects = new FileObjects(directory);
+  const data = Buffer.from('objeto');
+  await objects.put('academy-a/one', data, sha256(data));
+  await objects.put('academy-b/two', data, sha256(data));
+  assert.deepEqual(await objects.list('academy-a/'), ['academy-a/one']);
+  await assert.rejects(objects.list('../'), /Prefixo/);
 });
 
 test('R2 recusa configuração incompleta ou endpoint externo antes de enviar credenciais', () => {

@@ -7,7 +7,7 @@ const secret = () => randomBytes(32).toString('base64url');
 function cookie(req, name) {
   return req.headers.cookie?.split(';').map(x => x.trim()).find(x => x.startsWith(name + '='))?.slice(name.length + 1);
 }
-export async function authenticate(req, res, tenant) {
+export async function authenticate(req, res, tenant, resolveMemberRole, persistMember) {
   const url = new URL(req.url, 'http://' + req.headers.host);
   const configured = process.env.OIDC_CLIENT_ID && process.env.OIDC_CLIENT_SECRET && process.env.PUBLIC_ORIGIN;
   const session = sessions.get(cookie(req, 'academy_session'));
@@ -20,7 +20,9 @@ export async function authenticate(req, res, tenant) {
     const state = secret();
     const verifier = secret();
     const nonce = secret();
-    pending.set(state, {verifier, nonce, tenant, expires:Date.now()+600000});
+    const returnTo = url.searchParams.get('return_to') ?? '';
+    const safeReturnTo = /^\/(?:[^/].*)?$/.test(returnTo) && !returnTo.startsWith('//') ? returnTo : '';
+    pending.set(state, {verifier, nonce, tenant, returnTo: safeReturnTo, expires:Date.now()+600000});
     res.setHeader('Set-Cookie', 'academy_state='+state+'; HttpOnly; SameSite=Lax; Path=/auth; Max-Age=600'+secure);
     const target = new URL(issuer+'/oauth/authorize');
     target.search = new URLSearchParams({
@@ -55,12 +57,15 @@ export async function authenticate(req, res, tenant) {
       if (h.alg!=='RS256' || !key || !verify('RSA-SHA256',Buffer.from(header+'.'+payload),createPublicKey({key,format:'jwk'}),Buffer.from(signature,'base64url'))) throw Error('signature');
       if (claims.iss!==issuer || !audiences.includes(process.env.OIDC_CLIENT_ID) || (audiences.length>1 && claims.azp!==process.env.OIDC_CLIENT_ID) || !Number.isFinite(claims.exp) || claims.exp*1000<Date.now() || (claims.nbf && claims.nbf*1000>Date.now()) || claims.nonce!==flow.nonce || typeof claims.sub!=='string' || !claims.sub || claims.sub.length>255) throw Error('claims');
       const allowed=JSON.parse(process.env.ACADEMY_PRODUCERS??'{}');
-      const role=allowed[tenant]?.includes(claims.sub)?'producer':'student';
+      const admins=JSON.parse(process.env.ACADEMY_ADMINS??'{}');
+      const persistedRole=resolveMemberRole ? await resolveMemberRole(tenant, claims.sub) : null;
+      const role=persistedRole ?? (admins[tenant]?.includes(claims.sub)?'admin':allowed[tenant]?.includes(claims.sub)?'producer':'student');
+      if (!persistedRole && role !== 'student' && persistMember) await persistMember(tenant, claims.sub, role);
       for (const [key,value] of sessions) if (value.expires<Date.now()) sessions.delete(key);
       const token=secret();
       sessions.set(token,{tenant,sub:claims.sub,role,expires:Date.now()+28800000});
       res.setHeader('Set-Cookie','academy_session='+token+'; HttpOnly; SameSite=Lax; Path=/; Max-Age=28800'+secure);
-      redirect(role==='producer'?'/':'/aluno'); return true;
+      redirect(flow.returnTo || (role==='admin'?'/admin':role==='producer'?'/professor':'/aluno')); return true;
     } catch { res.writeHead(401).end('Não foi possível validar o login. Inicie novamente.'); return true; }
   }
   if (url.pathname === '/auth/logout' && req.method==='POST') {

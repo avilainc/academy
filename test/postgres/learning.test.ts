@@ -6,7 +6,7 @@ import {PostgresCourses} from '../../persistence/courses.ts';
 import {PostgresLearning} from '../../persistence/learning.ts';
 
 test('aulas e matrículas PostgreSQL preservam acesso, revogação e progresso',async t=>{
-  assert(process.env.DATABASE_URL);
+  if (!process.env.DATABASE_URL) { t.skip('DATABASE_URL não configurada para testes PostgreSQL.'); return; }
   const database=new PostgresDatabase(process.env.DATABASE_URL);
   const courses=new PostgresCourses(database);
   const learning=new PostgresLearning(database);

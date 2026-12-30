@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Vendas • Ávila Academy</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body class="sales-shell">
+    <aside class="sales-sidebar">
+      <a class="brand" href="/admin"
+        ><span class="brand-mark">A</span><span>Ávila Academy</span></a
+      >
+      <nav>
+        <a href="#dashboard" class="sales-link active" data-view="dashboard"
+          >⌂ Dashboard</a
+        ><a href="#sales" class="sales-link" data-view="sales">▣ Vendas</a
+        ><a href="#products" class="sales-link" data-view="products">▣ Produtos</a
+        ><a href="#subscriptions" class="sales-link" data-view="subscriptions"
+          >◫ Assinaturas</a
+        ><a href="#contracts" class="sales-link" data-view="contracts"
+          >▤ Contratos</a
+        ><a href="#affiliates" class="sales-link" data-view="affiliates"
+          >♙ Afiliados</a
+        ><a href="#leads" class="sales-link" data-view="leads">⌁ Leads</a
+        ><a href="#refunds" class="sales-link" data-view="refunds"
+          >↩ Reembolsos</a
+        ><a href="#audit" class="sales-link" data-view="audit"
+          >◷ Auditoria</a
+        ><a href="#settings" class="sales-link" data-view="settings"
+          >⚙ Configurações</a
+        >
+      </nav>
+      <a class="sales-back" href="/admin">← Administração</a>
+    </aside>
+    <main class="sales-main">
+      <header class="sales-header">
+        <div>
+          <p class="eyebrow">ÁVILA ACADEMY • VENDAS</p>
+          <h1 id="sales-title">Dashboard</h1>
+        </div>
+        <div class="sales-header-actions">
+          <button class="secondary-button" id="new-product" type="button">+ Novo produto</button>
+          <button class="primary-button" id="new-charge" disabled>
+            + Nova cobrança
+          </button>
+        </div>
+      </header>
+      <section class="sales-view active" data-view-panel="dashboard">
+        <div class="sales-stats">
+          <article>
+            <span>Vendas hoje</span><strong>Carregando…</strong
+            ><small>Eventos financeiros persistidos</small>
+          </article>
+          <article>
+            <span>Vendas nos últimos 30 dias</span><strong>Carregando…</strong
+            ><small>Eventos financeiros persistidos</small>
+          </article>
+          <article>
+            <span>Vendas totais</span><strong>Carregando…</strong
+            ><small>Eventos processados</small>
+          </article>
+          <article class="wallet">
+            <span>Receita processada</span><strong>Carregando…</strong
+            ><small>Total de pagamentos processados</small>
+          </article>
+        </div>
+        <div class="sales-columns">
+          <article class="sales-card">
+            <div class="card-title">
+              <h2>Vendas dos últimos 7 dias</h2>
+              <span>R$ por dia</span>
+            </div>
+            <div class="sales-chart">
+              <span>Carregando histórico financeiro…</span>
+            </div>
+          </article>
+          <article class="sales-card">
+            <div class="card-title">
+              <h2>Vendas recentes</h2>
+              <a href="#sales">Ver histórico</a>
+            </div>
+            <div class="sales-empty">
+              Consulte o histórico de pagamentos da academia.
+            </div>
+          </article>
+        </div>
+        <article class="sales-card product-empty">
+          <h2>Produtos mais vendidos</h2>
+          <div class="sales-empty">
+            Carregando produtos vendidos…
+          </div>
+        </article>
+      </section>
+      <section class="sales-view" data-view-panel="sales">
+        <article class="table-card">
+          <h2>Histórico de pagamentos</h2>
+          <p>Últimos 200 eventos recebidos pela academia.</p>
+          <form id="payment-filters" class="filter-bar">
+            <label
+              >Pesquisar referência<input name="reference" type="search"
+            /></label>
+            <label
+              >Situação<select name="status">
+                <option value="">Todas</option>
+                <option value="received">Recebido</option>
+                <option value="processed">Processado</option>
+                <option value="ignored">Ignorado</option>
+              </select></label
+            >
+            <label>De<input name="from" type="date" /></label>
+            <label>Até<input name="to" type="date" /></label>
+            <button id="refresh-events" type="button">Atualizar</button>
+            <button id="process-events" type="button">
+              Processar recebidos
+            </button>
+          </form>
+          <p id="event-status" role="status">Carregando histórico…</p>
+          <table>
+            <thead>
+              <tr>
+                <th>Referência</th>
+                <th>Cliente</th>
+                <th>Produto</th>
+                <th>Valor</th>
+                <th>Evento</th>
+                <th>Recebido em</th>
+                <th>Situação</th>
+              </tr>
+            </thead>
+            <tbody id="payment-events"></tbody>
+          </table>
+        </article>
+      </section>
+      <section class="sales-view" data-view-panel="products">
+        <p class="sales-integration-status">Carregando produtos persistidos…</p>
+        <div class="filter-bar"><input placeholder="Pesquisar produto" /><select class="module-status-filter"><option value="">Todos os status</option><option value="draft">Rascunho</option><option value="active">Ativo</option><option value="archived">Arquivado</option></select><button type="button" data-export-module="products">Exportar</button></div>
+        <article class="table-card"><table><thead><tr><th>Tipo</th><th>Produto</th><th>Categoria</th><th>Preço</th><th>Cobrança</th><th>Status</th><th>Criado em</th><th>Ações</th></tr></thead><tbody></tbody></table></article>
+      </section>
+      <section class="sales-view" data-view-panel="subscriptions">
+        <p class="sales-integration-status">
+          Carregando registros persistidos…
+        </p>
+        <div class="filter-bar">
+          <input placeholder="Pesquisar assinatura" /><select class="module-status-filter">
+            <option>Todos os status</option>
+            <option>Ativa</option>
+            <option>Cancelada</option></select
+          ><button type="button" data-export-module="subscriptions">Exportar</button>
+        </div>
+        <article class="table-card">
+          <div class="table-summary">
+            <strong>0 vendas</strong
+            ><span>Total de vendas <b>Carregando…</b></span>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Início</th>
+                <th>Cliente</th>
+                <th>Produto / oferta</th>
+                <th>Valor</th>
+                <th>Próxima cobrança</th>
+                <th>Pagamento</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td colspan="7" class="table-empty">
+                  Nenhuma assinatura encontrada
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </article>
+      </section>
+      <section class="sales-view" data-view-panel="contracts">
+        <p class="sales-integration-status">
+          Carregando registros persistidos…
+        </p>
+        <section class="sales-overview-card">
+          <div>
+            <h2>Visão geral</h2>
+            <span>Total vendido</span><strong>Carregando…</strong
+            ><small>0 contratos</small>
+          </div>
+          <div>
+            <h2>Status dos contratos</h2>
+            <div class="status-grid">
+              <span>Aguardando<strong>Carregando…</strong></span
+              ><span>Atrasadas<strong>Carregando…</strong></span
+              ><span>Inadimplentes<strong>Carregando…</strong></span>
+            </div>
+          </div>
+        </section>
+        <article class="table-card">
+          <div class="filter-bar">
+            <input placeholder="Pesquisar contrato, cliente ou título" />
+            <select class="module-status-filter"><option>Todos os status</option></select>
+            <button type="button" data-export-module="contracts">Exportar</button>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Título</th>
+                <th>Cliente</th>
+                <th>Valor</th>
+                <th>Criado em</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td colspan="6" class="table-empty">
+                  Nenhum resultado encontrado
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </article>
+      </section>
+      <section class="sales-view" data-view-panel="affiliates">
+        <p class="sales-integration-status">
+          Carregando registros persistidos…
+        </p>
+        <div class="sales-tabs">
+          Meus afiliados • Minhas afiliações • Solicitações para mim • Minhas
+          solicitações
+        </div>
+        <article class="table-card">
+          <div class="filter-bar">
+            <input placeholder="Produto ou afiliado" /><button type="button" data-export-module="affiliates">Exportar</button>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>ID da afiliação</th>
+                <th>Data</th>
+                <th>Afiliado</th>
+                <th>Gerente</th>
+                <th>Produto</th>
+                <th>Comissão</th>
+                <th>Vendido</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td colspan="7" class="table-empty">
+                  Nenhum afiliado encontrado
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </article>
+      </section>
+      <section class="sales-view" data-view-panel="leads">
+        <p class="sales-integration-status">
+          Carregando registros persistidos…
+        </p>
+        <div class="filter-bar">
+          <input placeholder="Pesquisar pelo lead" /><select class="module-status-filter">
+            <option>Todos os leads</option></select
+          ><select><option value="">Todas as negociações</option></select>
+          <button type="button" data-export-module="leads">Exportar</button>
+        </div>
+        <article class="table-card">
+          <table>
+            <thead>
+              <tr>
+                <th>#ID</th>
+                <th>Dados de contato</th>
+                <th>Produto</th>
+                <th>Venda</th>
+                <th>Afiliados</th>
+                <th>Última ação</th>
+                <th>Status</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td colspan="8" class="table-empty">
+                  Nenhum lead foi encontrado
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </article>
+      </section>
+      <section class="sales-view" data-view-panel="refunds">
+        <p class="sales-integration-status">
+          Carregando registros persistidos…
+        </p>
+        <div class="filter-bar">
+          <input
+            placeholder="Pesquisar por produto ou cliente"
+          /><select class="module-status-filter">
+            <option>Status da compra</option></select
+          ><button type="button" data-export-module="refunds">Exportar</button>
+        </div>
+        <article class="table-card">
+          <table>
+            <thead>
+              <tr>
+                <th>Motivo</th>
+                <th>Data abertura</th>
+                <th>Nome do cliente</th>
+                <th>Produto</th>
+                <th>Valor</th>
+                <th>Atualizado há</th>
+                <th>Solicitação</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td colspan="8" class="table-empty">
+                  Nenhum resultado encontrado
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </article>
+      </section>
+      <section class="sales-view" data-view-panel="audit">
+        <article class="table-card">
+          <h2>Histórico de alterações</h2>
+          <p>Registros de status alterados nesta academia.</p>
+          <form id="audit-filters" class="filter-bar">
+            <label>Pesquisar<input name="query" type="search" placeholder="recurso ou identificador" /></label>
+            <label>Recurso<select name="resource"><option value="">Todos</option></select></label>
+            <button id="refresh-audit" type="button">Atualizar</button>
+            <button id="export-audit" type="button">Exportar</button>
+          </form>
+          <p id="audit-status" role="status">Carregando auditoria…</p>
+          <table>
+            <thead><tr><th>Data</th><th>Recurso</th><th>Registro</th><th>Antes</th><th>Depois</th><th>Responsável</th></tr></thead>
+            <tbody id="audit-events"></tbody>
+          </table>
+        </article>
+      </section>
+      <section class="sales-view" data-view-panel="settings">
+        <p class="sales-integration-status">
+          Carregando configurações persistidas…
+        </p>
+        <article class="sales-settings">
+          <h2>Configurações de cobrança</h2>
+          <p>Defina os meios e prazos usados na sua operação comercial.</p>
+          <div class="rule-grid">
+            <label
+              >Pix • prazo para pagamento<input disabled value="60" /><select
+                disabled
+              >
+                <option>Minutos</option>
+                <option>Horas</option>
+              </select></label
+            ><label
+              >Cartão • prazo para pagamento<input disabled value="30" /><select
+                disabled
+              >
+                <option>Minutos</option>
+                <option>Horas</option>
+              </select></label
+            ><label
+              >Boleto • prazo para pagamento<input disabled value="3" /><select
+                disabled
+              >
+                <option>Dias</option>
+              </select></label
+            >
+          </div>
+          <label
+            >Telefone para suporte<input
+              disabled
+              placeholder="(00) 00000-0000" /></label
+          ><button disabled class="primary-button">Salvar configurações</button>
+        </article>
+      </section>
+      <dialog id="charge-dialog" aria-labelledby="charge-title">
+        <form id="sales-charge">
+          <h2 id="charge-title">Nova cobrança</h2>
+          <label>Título<input name="title" required maxlength="160" /></label>
+          <label
+            >Valor em reais<input
+              name="amount"
+              type="number"
+              min="1"
+              step="0.01"
+              required
+          /></label>
+          <label
+            >E-mail<input name="email" type="email" maxlength="254"
+          /></label>
+          <label>Referência<input name="reference" maxlength="255" /></label>
+          <p id="charge-result" role="status"></p>
+          <button id="close-charge" type="button">Fechar</button>
+          <button class="primary-button" type="submit">Criar cobrança</button>
+        </form>
+      </dialog>
+    </main>
+    <script src="/sales.js"></script>
+  </body>
+</html>

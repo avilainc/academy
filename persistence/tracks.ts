@@ -1,0 +1,10 @@
+import { randomUUID } from 'node:crypto';
+
+export class PostgresTracks {
+  private database;
+  constructor(database){this.database=database;}
+  async list(tenant){return this.database.transaction(tenant,async c=>{const rows=(await c.query('SELECT id,title,description,published,created FROM tracks WHERE tenant=$1 ORDER BY created,id',[tenant])).rows;for(const row of rows)row.courses=(await c.query('SELECT c.id,c.title,tc.position FROM track_courses tc JOIN courses c ON c.tenant=$1 AND c.id=tc.course_id WHERE tc.tenant=$1 AND tc.track_id=$2 ORDER BY tc.position,c.id',[tenant,row.id])).rows;return rows;});}
+  async create(tenant,title,description='',published=false){if(typeof title!=='string'||!title.trim()||title.length>160)throw Error('Trilha inválida.');return this.database.transaction(tenant,async c=>(await c.query('INSERT INTO tracks(id,tenant,title,description,published,created) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,title,description,published,created',[randomUUID(),tenant,title.trim(),String(description).slice(0,10000),Boolean(published),Date.now()])).rows[0]);}
+  async courses(tenant,id){return this.database.transaction(tenant,async c=>(await c.query('SELECT c.id,c.title,c.description,tc.position FROM track_courses tc JOIN courses c ON c.tenant=$1 AND c.id=tc.course_id WHERE tc.tenant=$1 AND tc.track_id=$2 ORDER BY tc.position,c.id',[tenant,id])).rows);}
+  async setCourses(tenant,id,courseIds){if(!Array.isArray(courseIds)||courseIds.length>100||new Set(courseIds).size!==courseIds.length)throw Error('Cursos inválidos.');return this.database.transaction(tenant,async c=>{const valid=(await c.query('SELECT id FROM courses WHERE tenant=$1 AND id=ANY($2::uuid[])',[tenant,courseIds])).rows.map(row=>row.id);if(valid.length!==courseIds.length)throw Error('Curso inválido.');await c.query('DELETE FROM track_courses WHERE tenant=$1 AND track_id=$2',[tenant,id]);for(const [position,courseId] of courseIds.entries())await c.query('INSERT INTO track_courses(tenant,track_id,course_id,position) VALUES($1,$2,$3,$4)',[tenant,id,courseId,position]);return {saved:true};});}
+}
