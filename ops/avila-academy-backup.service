@@ -1,0 +1,14 @@
+[Unit]
+Description=Ávila Academy PostgreSQL and R2 backup
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/avila-academy/app
+EnvironmentFile=/opt/avila-academy/config/academy.env
+Environment=PG_DUMP_DATABASE=academy_db
+Environment=PG_DUMP_RUN_AS=postgres
+ExecStart=/usr/bin/node scripts/backup-postgres.mjs
+PrivateTmp=true
+

@@ -1,14 +1,63 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
+const {generateKeyPairSync,sign}=require('node:crypto');
+const {mkdtemp,rm}=require('node:fs/promises');
+const {request}=require('node:http');
+const {tmpdir}=require('node:os');
+const {join}=require('node:path');
+const {once}=require('node:events');
+
+// Sobe a aplicação neste processo e faz o login OIDC com um provedor de teste.
+async function startApp(){
+  const directory=await mkdtemp(join(tmpdir(),'academy-browser-'));
+  Object.assign(process.env,{OIDC_CLIENT_ID:'test-academy',OIDC_CLIENT_SECRET:'test-secret',ACADEMY_PRODUCERS:JSON.stringify({abraao:['producer'],demo:['producer']}),ACADEMY_ADMINS:JSON.stringify({abraao:['admin']})});
+  delete process.env.ACADEMY_STORAGE;
+  const {publicKey,privateKey}=generateKeyPairSync('rsa',{modulusLength:2048});
+  const jwk={...publicKey.export({format:'jwk'}),kid:'test-key',use:'sig'};
+  const nativeFetch=global.fetch;
+  let nonce,subject;
+  global.fetch=async(input,options)=>{
+    if(String(input)==='https://auth.avilaops.com/oauth/jwks')return Response.json({keys:[jwk]});
+    if(String(input)==='https://auth.avilaops.com/oauth/token'){
+      const encode=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
+      const unsigned=encode({alg:'RS256',kid:'test-key'})+'.'+encode({iss:'https://auth.avilaops.com',sub:subject,aud:'test-academy',nonce,exp:Math.floor(Date.now()/1000)+600});
+      return Response.json({id_token:unsigned+'.'+sign('RSA-SHA256',Buffer.from(unsigned),privateKey).toString('base64url')});
+    }
+    return nativeFetch(input,options);
+  };
+  const {academyServer}=await import('../server.ts');
+  const server=academyServer({directory}).listen(3071,'127.0.0.1');
+  await once(server,'listening');
+  const get=(host,path,cookie)=>new Promise((resolve,reject)=>request({host:'127.0.0.1',port:3071,path,headers:{Host:host,...(cookie?{Cookie:cookie}:{})}},reply=>{reply.resume();resolve(reply)}).on('error',reject).end());
+  return {
+    async login(context,name,who='producer'){
+      subject=who;
+      const host=name+':3071';
+      process.env.PUBLIC_ORIGIN='http://'+host;
+      const start=await get(host,'/auth/login');
+      assert.equal(start.statusCode,302);
+      const target=new URL(start.headers.location);
+      nonce=target.searchParams.get('nonce');
+      const callback=await get(host,'/auth/callback?code=test&state='+target.searchParams.get('state'),start.headers['set-cookie'][0].split(';')[0]);
+      assert.equal(callback.statusCode,302);
+      const [key,value]=callback.headers['set-cookie'][0].split(';')[0].split('=');
+      await context.addCookies([{name:key,value,url:'http://'+host}]);
+    },
+    async stop(){global.fetch=nativeFetch;server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await rm(directory,{recursive:true,force:true});}
+  };
+}
+
 (async()=>{
-const browser=await chromium.launch({channel:'chrome',headless:false,args:['--no-sandbox','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--auto-select-desktop-capture-source=Entire screen']});
+const app=await startApp();
+const browser=await chromium.launch({channel:'chrome',headless:process.env.HEADLESS==='1',args:['--no-sandbox','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--auto-select-desktop-capture-source=Entire screen']});
 try {
 const context=await browser.newContext();
 context.setDefaultTimeout(15000);
+await app.login(context,'abraao.localhost');
 let page=await context.newPage();
 const errors=[];
 page.on('pageerror',error=>errors.push(error.message));
-await page.goto('http://abraao.localhost:3071');
+await page.goto('http://abraao.localhost:3071/professor');
 await page.click('#prepare');
 await page.getByText('Prévia pronta.',{exact:false}).waitFor();
 await page.evaluate(()=>window.testTracks=document.getElementById('preview').srcObject.getTracks());
@@ -73,7 +122,7 @@ await Promise.race([cdp.send('Page.crash').catch(()=>{}),page.waitForEvent('cras
 await page.close();
 page=await context.newPage();
 page.on('pageerror',error=>errors.push(error.message));
-await page.goto('http://abraao.localhost:3071');
+await page.goto('http://abraao.localhost:3071/professor');
 await page.waitForFunction(()=>document.getElementById('drafts').textContent.length>0,{},{timeout:15000});
 const interrupted=await page.evaluate(async()=>{
   const {drafts}=await import('/storage.js');
@@ -129,7 +178,8 @@ assert.deepEqual(Buffer.concat(uploaded),Buffer.from(local));
 assert.equal(remote.state,'ready');
 assert(lostResponse);
 
-await page.goto('http://demo.localhost:3071');await page.getByText('Nenhuma aula gravada.').waitFor();
+await app.login(context,'demo.localhost');
+await page.goto('http://demo.localhost:3071/professor');await page.getByText('Nenhuma aula gravada.').waitFor();
 // Component fixture only: real session/enrollment authorization is verified in auth.test.ts.
 let progress={seconds:0,completed:0};
 await page.route('**/api/student/courses',route=>route.fulfill({json:[{
@@ -146,6 +196,7 @@ await page.route('**/api/student/lessons/fixture-lesson/progress',async route=>{
   assert(progress.seconds>=0);
   await route.fulfill({json:{saved:true}});
 });
+process.env.PUBLIC_ORIGIN='http://abraao.localhost:3071';
 await page.goto('http://abraao.localhost:3071/aluno');
 await page.getByRole('button',{name:'Continuar curso'}).click();
 await page.locator('#player video').waitFor();
@@ -155,5 +206,12 @@ await page.getByRole('button',{name:'Aula concluída',exact:true}).waitFor();
 await page.reload();
 await page.getByText('1 de 1 aulas concluídas').waitFor();
 assert.deepEqual(errors,[]);
-}finally{await browser.close();}
+// Telas de vendas e de administração carregam os novos blocos sem erro de script.
+await app.login(context,'abraao.localhost','admin');
+await page.goto('http://abraao.localhost:3071/vendas');
+await page.locator('h2',{hasText:'Curso liberado por produto'}).waitFor({state:'attached'});
+await page.goto('http://abraao.localhost:3071/admin');
+await page.locator('#alerts-card').waitFor({state:'attached'});
+assert.deepEqual(errors,[]);
+}finally{await browser.close();await app.stop();}
 })().catch(e=>{console.error(e);process.exitCode=1});

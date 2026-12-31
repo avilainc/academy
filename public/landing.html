@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Uma experiência de aprendizagem com a identidade da sua academia.">
+  <title>Academia • Aprenda no seu ritmo</title><link rel="stylesheet" href="/style.css">
+</head>
+<body class="landing-body">
+  <header class="landing-header">
+    <a class="landing-brand" href="/"><span class="landing-mark">A</span><strong id="brand">Academia</strong></a>
+    <nav><a href="#experiencia">Experiência</a><a href="#como-funciona">Como funciona</a><a class="landing-login" href="/auth/login?return_to=%2Faluno">Entrar <span>↗</span></a></nav>
+  </header>
+  <main>
+    <section class="landing-hero"><div class="hero-glow hero-glow-one"></div><div class="hero-glow hero-glow-two"></div>
+      <div class="landing-hero-copy"><p class="landing-kicker"><span></span> Conhecimento que vira movimento</p><h1>Aprenda algo novo.<br><em>No seu ritmo.</em></h1><p class="landing-lead">Uma experiência simples para acompanhar aulas, descobrir novos conteúdos e avançar com clareza.</p><div class="actions landing-actions"><a class="primary-button" href="/aluno">Explorar meus cursos <span>↗</span></a><a class="landing-text-link" href="#experiencia">Conheça a plataforma <span>↓</span></a></div><p class="landing-note">Acesso seguro • Conteúdo exclusivo • Aprendizado contínuo</p></div>
+      <div class="hero-visual" aria-hidden="true"><div class="hero-orbit orbit-one"></div><div class="hero-orbit orbit-two"></div><div class="hero-card hero-card-main"><span class="hero-card-label">ÁREA DO ALUNO</span><strong>Continue<br>evoluindo.</strong><div class="hero-progress"><i></i></div><small>Seu próximo passo está aqui <b>↗</b></small></div><div class="hero-card hero-card-float"><span>CURSO EM DESTAQUE</span><strong>O próximo capítulo<br>começa agora.</strong><b>→</b></div><div class="hero-dot dot-one"></div><div class="hero-dot dot-two"></div></div>
+    </section>
+    <section id="experiencia" class="landing-section experience-section"><div class="section-heading"><p class="landing-kicker"><span></span> Uma experiência feita para avançar</p><h2>Menos complicação.<br><em>Mais aprendizado.</em></h2></div><div class="feature-grid"><article class="feature-card feature-card-large"><span class="feature-number">01</span><div><h3>Conteúdo no seu tempo</h3><p>Assista às aulas quando quiser e retome exatamente de onde parou.</p></div><span class="feature-arrow">↗</span></article><article class="feature-card"><span class="feature-number">02</span><h3>Uma jornada clara</h3><p>Cursos e módulos organizados para você saber sempre qual é o próximo passo.</p></article><article class="feature-card feature-card-accent"><span class="feature-number">03</span><h3>Aprendizado que acompanha você</h3><p>Acesse sua academia de qualquer lugar, com uma experiência feita para continuar.</p></article></div></section>
+    <section id="como-funciona" class="landing-section steps-section"><div><p class="landing-kicker"><span></span> Comece com clareza</p><h2>Do primeiro acesso<br>ao próximo <em>nível.</em></h2></div><div class="steps-list"><div><b>01</b><span><strong>Entre na sua conta</strong><small>Use seu acesso Ávila Ops para entrar com segurança.</small></span></div><div><b>02</b><span><strong>Escolha seu curso</strong><small>Encontre conteúdos organizados para os seus objetivos.</small></span></div><div><b>03</b><span><strong>Aprenda e avance</strong><small>Assista, acompanhe seu progresso e continue evoluindo.</small></span></div></div></section>
+    <section class="landing-cta"><p class="landing-kicker"><span></span> Sua próxima descoberta</p><h2>Pronto para começar?</h2><p>Entre na sua área e continue sua jornada de aprendizagem.</p><a class="primary-button" href="/aluno">Acessar a academia <span>↗</span></a></section>
+  </main>
+  <footer class="landing-footer"><strong id="footer-brand">Academia</strong><span>Uma experiência de aprendizagem com intenção.</span><a href="/auth/login?return_to=%2Faluno">Entrar na plataforma ↗</a></footer>
+  <script>fetch('/api/academy',{cache:'no-store'}).then(response=>response.ok?response.json():null).then(brand=>{if(!brand)return;document.querySelectorAll('#brand,#footer-brand').forEach(node=>node.textContent=brand.name||'Academia');if(brand.color)document.documentElement.style.setProperty('--academy-accent',brand.color);if(brand.logo_url){const mark=document.querySelector('.landing-mark');mark.style.backgroundImage=`url(${brand.logo_url})`;mark.textContent='';}}).catch(()=>{});</script>
+</body></html>

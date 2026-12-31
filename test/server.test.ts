@@ -3,6 +3,11 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { academyServer } from '../server.ts';
 import { request } from 'node:http';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { catalog } from '../catalog.ts';
 
 test('cada domínio recebe sua marca e domínios desconhecidos são recusados', async t => {
   const server = academyServer().listen(0, '127.0.0.1');
@@ -27,6 +32,24 @@ test('cada domínio recebe sua marca e domínios desconhecidos são recusados', 
   }
 });
 
+test('domínio personalizado verificado resolve a marca no servidor SQLite', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'academy-custom-domain-'));
+  const seed = catalog(directory);
+  seed.brand('abraao');
+  seed.close();
+  const database = new DatabaseSync(join(directory, 'academy.sqlite'));
+  database.prepare('INSERT INTO academy_domains(hostname,tenant,verification_token,verified_at,created) VALUES(?,?,?,?,?)').run('cursos.example.test', 'abraao', 'local-token', Date.now(), Date.now());
+  database.close();
+  const server = academyServer({ directory }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(async () => { server.close(); await rm(directory, { recursive: true, force: true }); });
+  const address = server.address();
+  assert(address && typeof address !== 'string');
+  const reply = await fetch(`http://127.0.0.1:${address.port}/api/academy`, { headers: { Host: 'cursos.example.test' } });
+  assert.equal(reply.status, 200);
+  assert.equal((await reply.json()).name, 'Academia do Abraão');
+});
+
 test('biblioteca exige sessão e login sem configuração não libera acesso',async t=>{
   const server=academyServer().listen(0,'127.0.0.1');
   await once(server,'listening');
@@ -37,4 +60,15 @@ test('biblioteca exige sessão e login sem configuração não libera acesso',as
   assert.equal((await fetch(base+'/api/recordings')).status,401);
   assert.equal((await fetch(base+'/auth/login',{redirect:'manual'})).status,503);
   assert.equal((await fetch(base+'/auth/callback?state=forjado&code=falso')).status,401);
+});
+
+test('assets aceitam parâmetros de cache sem perder o arquivo', async t => {
+  const server = academyServer().listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const address = server.address();
+  assert(address && typeof address !== 'string');
+  const reply = await fetch(`http://127.0.0.1:${address.port}/style.css?cache=1`, { headers: { Host: 'demo.localhost' } });
+  assert.equal(reply.status, 200);
+  assert.match(reply.headers.get('content-type') ?? '', /text\/css/);
 });

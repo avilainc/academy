@@ -7,13 +7,31 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "node server.ts",
-    "start": "node server.ts",
+    "dev": "node --env-file=.env server.ts",
+    "start": "node --env-file=.env server.ts",
     "test": "node --test test/*.test.ts",
-    "test:postgres": "node --test test/postgres/*.test.ts"
+    "test:postgres": "node --test test/postgres/*.test.ts",
+    "test:all": "npm test && npm run test:postgres",
+    "test:browser": "node test/browser.cjs",
+    "migrate:postgres": "node scripts/migrate-sqlite-to-postgres.mjs",
+    "backup:local": "node scripts/backup-local.mjs",
+    "backup:verify": "node scripts/verify-backup-local.mjs",
+    "backup:postgres": "node --env-file=.env scripts/backup-postgres.mjs",
+    "backup:postgres:verify": "node --env-file=.env scripts/verify-backup-postgres.mjs",
+    "restore:postgres": "node --env-file=.env scripts/restore-postgres.mjs",
+    "objects:orphans": "node scripts/cleanup-orphan-objects.mjs",
+    "media:process": "node scripts/process-media.mjs",
+    "media:process:postgres": "node --env-file=.env scripts/process-media-postgres.mjs",
+    "preflight": "node --env-file=.env scripts/preflight-local.mjs",
+    "load:smoke": "node scripts/load-smoke.mjs",
+    "acceptance:public": "node scripts/acceptance-public.mjs",
+    "acceptance:production": "node --env-file-if-exists=.env scripts/acceptance-production.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1171.0",
     "pg": "^8.0.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.2"
   }
 }

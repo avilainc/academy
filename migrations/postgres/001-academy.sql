@@ -11,6 +11,8 @@ BEGIN
     id text PRIMARY KEY CHECK(id ~ '^[a-z0-9][a-z0-9-]{1,62}$'),
     name text NOT NULL CHECK(length(name) BETWEEN 1 AND 160),
     color text NOT NULL DEFAULT '#195f52' CHECK(color ~ '^#[a-fA-F0-9]{6}$'),
+    logo_url text NOT NULL DEFAULT '', favicon_url text NOT NULL DEFAULT '', email_from_name text NOT NULL DEFAULT '',
+    email_reply_to text NOT NULL DEFAULT '', email_footer text NOT NULL DEFAULT '',
     created_at timestamptz NOT NULL DEFAULT now()
   );
   CREATE TABLE academy.domains (
@@ -30,7 +32,7 @@ BEGIN
     course text NOT NULL, unit text NOT NULL, mime text NOT NULL,
     state text NOT NULL DEFAULT 'uploading' CHECK(state IN ('uploading','processing','ready','failed')),
     next_chunk integer NOT NULL DEFAULT 0 CHECK(next_chunk>=0),
-    bytes bigint NOT NULL DEFAULT 0 CHECK(bytes>=0),
+    bytes bigint NOT NULL DEFAULT 0 CHECK(bytes>=0), duration_seconds double precision CHECK(duration_seconds IS NULL OR duration_seconds BETWEEN 0 AND 604800),
     created bigint NOT NULL, UNIQUE(tenant,id)
   );
   CREATE TABLE academy.media_parts (
@@ -39,6 +41,12 @@ BEGIN
     digest text NOT NULL CHECK(digest ~ '^[a-f0-9]{64}$'),
     object_key text NOT NULL CHECK(starts_with(object_key,tenant||'/')),
     PRIMARY KEY(tenant,recording_id,number), UNIQUE(tenant,object_key),
+    FOREIGN KEY(tenant,recording_id) REFERENCES academy.recordings(tenant,id)
+  );
+  CREATE TABLE academy.media_jobs (
+    recording_id uuid PRIMARY KEY, tenant text NOT NULL, status text NOT NULL DEFAULT 'queued'
+      CHECK(status IN ('queued','processing','completed','failed')), attempts integer NOT NULL DEFAULT 0,
+    error text NOT NULL DEFAULT '', created bigint NOT NULL, updated bigint NOT NULL,
     FOREIGN KEY(tenant,recording_id) REFERENCES academy.recordings(tenant,id)
   );
   CREATE TABLE academy.courses (
@@ -92,6 +100,13 @@ BEGIN
   INSERT INTO academy.schema_migrations(version) VALUES(1);
 END
 $migration$;
+ALTER TABLE academy.recordings ADD COLUMN IF NOT EXISTS duration_seconds double precision
+  CHECK(duration_seconds IS NULL OR duration_seconds BETWEEN 0 AND 604800);
+ALTER TABLE academy.academies ADD COLUMN IF NOT EXISTS logo_url text NOT NULL DEFAULT '';
+ALTER TABLE academy.academies ADD COLUMN IF NOT EXISTS favicon_url text NOT NULL DEFAULT '';
+ALTER TABLE academy.academies ADD COLUMN IF NOT EXISTS email_from_name text NOT NULL DEFAULT '';
+ALTER TABLE academy.academies ADD COLUMN IF NOT EXISTS email_reply_to text NOT NULL DEFAULT '';
+ALTER TABLE academy.academies ADD COLUMN IF NOT EXISTS email_footer text NOT NULL DEFAULT '';
 DO $policies$
 DECLARE table_name text;
 BEGIN
@@ -108,5 +123,32 @@ BEGIN
   END LOOP;
 END
 $policies$;
+CREATE OR REPLACE FUNCTION academy.resolve_domain(p_hostname text)
+RETURNS TABLE(tenant text, name text, color text)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = pg_catalog, academy
+AS $$
+  SELECT d.tenant, a.name, a.color
+  FROM academy.domains d
+  JOIN academy.academies a ON a.id = d.tenant
+  WHERE d.hostname = lower(trim(p_hostname))
+    AND d.verified_at IS NOT NULL
+  LIMIT 1
+$$;
+REVOKE ALL ON FUNCTION academy.resolve_domain(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION academy.resolve_domain(text) TO academy_app;
+ALTER TABLE academy.domains ADD COLUMN IF NOT EXISTS verification_token text;
+CREATE TABLE IF NOT EXISTS academy.media_jobs (
+  recording_id uuid PRIMARY KEY, tenant text NOT NULL, status text NOT NULL DEFAULT 'queued'
+    CHECK(status IN ('queued','processing','completed','failed')), attempts integer NOT NULL DEFAULT 0,
+  error text NOT NULL DEFAULT '', created bigint NOT NULL, updated bigint NOT NULL,
+  FOREIGN KEY(tenant,recording_id) REFERENCES academy.recordings(tenant,id)
+);
+ALTER TABLE academy.media_jobs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE academy.media_jobs FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation ON academy.media_jobs;
+CREATE POLICY tenant_isolation ON academy.media_jobs USING (tenant = current_setting('academy.tenant',true)) WITH CHECK (tenant = current_setting('academy.tenant',true));
+GRANT SELECT,INSERT,UPDATE,DELETE ON academy.media_jobs TO academy_app;
 GRANT USAGE ON SCHEMA academy TO academy_app;
 COMMIT;

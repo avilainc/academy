@@ -67,4 +67,14 @@ export class PostgresDatabase {
     this.closed = true;
     await this.pool.end();
   }
+  async health() {
+    if (this.closed) return false;
+    try { await this.pool.query('SELECT 1'); return true; } catch { return false; }
+  }
+  async resolveDomain(hostname) {
+    if (this.closed) return null;
+    if (typeof hostname !== 'string' || !/^[a-z0-9][a-z0-9.-]{0,251}$/i.test(hostname)) return null;
+    const result = await this.pool.query('SELECT tenant,name,color FROM academy.resolve_domain($1)', [hostname.toLowerCase()]);
+    return result.rows[0] ?? null;
+  }
 }

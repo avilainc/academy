@@ -1,0 +1,10 @@
+[Unit]
+Description=Keep verified Ávila Academy domains published
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

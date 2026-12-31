@@ -1,0 +1,14 @@
+[Unit]
+Description=Ávila Academy media processing worker
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/avila-academy/app
+EnvironmentFile=/opt/avila-academy/config/academy.env
+Environment=MEDIA_TENANTS=abraao
+ExecStart=/usr/bin/node scripts/process-media-postgres.mjs
+NoNewPrivileges=true
+PrivateTmp=true
+

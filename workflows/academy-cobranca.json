@@ -1,0 +1,13 @@
+{
+  "name": "Academy - Régua de Cobrança",
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "nodes": [
+    { "parameters": { "rule": { "interval": [{ "field": "hours", "hoursInterval": 1 }] } }, "id": "schedule", "name": "Executar régua", "type": "n8n-nodes-base.scheduleTrigger", "typeVersion": 1.2, "position": [0, 0] },
+    { "parameters": { "method": "GET", "url": "={{ $env.ACADEMY_ORIGIN + '/api/internal/billing/due' }}", "sendHeaders": true, "headerParameters": { "parameters": [{ "name": "x-academy-internal-token", "value": "={{ $env.N8N_WEBHOOK_TOKEN }}" }] } }, "id": "due", "name": "Buscar cobranças pendentes", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": [220, 0] },
+    { "parameters": { "jsCode": "const rows = Array.isArray($json) ? $json : ($json.items ?? []);\nreturn rows.filter(row => row.email && row.status).map(row => ({ json: { ...row, event: `billing.${row.status}` } }));" }, "id": "prepare", "name": "Preparar avisos", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [440, 0] },
+    { "parameters": { "method": "POST", "url": "={{ $env.ACADEMY_ORIGIN + '/api/internal/notifications' }}", "sendHeaders": true, "headerParameters": { "parameters": [{ "name": "x-academy-internal-token", "value": "={{ $env.N8N_WEBHOOK_TOKEN }}" }] }, "sendBody": true, "specifyBody": "json", "jsonBody": "={{ JSON.stringify({ tenant: $json.tenant, event: $json.event, recipient: $json.email, reference: $json.id, channel: 'email' }) }}" }, "id": "notify", "name": "Enfileirar aviso", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": [680, 0] }
+  ],
+  "connections": { "Executar régua": { "main": [[{ "node": "Buscar cobranças pendentes", "type": "main", "index": 0 }]] }, "Buscar cobranças pendentes": { "main": [[{ "node": "Preparar avisos", "type": "main", "index": 0 }]] }, "Preparar avisos": { "main": [[{ "node": "Enfileirar aviso", "type": "main", "index": 0 }]] } },
+  "pinData": {}, "tags": []
+}

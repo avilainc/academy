@@ -1,0 +1,12 @@
+{
+  "name": "Academy • Processar pagamentos",
+  "active": false,
+  "settings": { "executionOrder": "v1", "timezone": "America/Sao_Paulo" },
+  "nodes": [
+    { "parameters": { "rule": { "interval": [{ "field": "minutes", "minutesInterval": 5 }] } }, "id": "schedule", "name": "Academy • Fila de pagamentos", "type": "n8n-nodes-base.scheduleTrigger", "typeVersion": 1.2, "position": [0, 0] },
+    { "parameters": { "method": "POST", "url": "={{ $env.ACADEMY_ORIGIN + '/api/internal/payments/process' }}", "sendHeaders": true, "headerParameters": { "parameters": [{ "name": "x-academy-internal-token", "value": "={{ $env.N8N_WEBHOOK_TOKEN }}" }, { "name": "Content-Type", "value": "application/json" }] }, "sendBody": true, "specifyBody": "json", "jsonBody": "={{ JSON.stringify({ source: 'n8n', runAt: $now.toISO() }) }}" }, "id": "process", "name": "Academy • Processar eventos", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.5, "position": [260, 0] }
+  ],
+  "connections": { "Academy • Fila de pagamentos": { "main": [[{ "node": "Academy • Processar eventos", "type": "main", "index": 0 }]] } },
+  "pinData": {},
+  "tags": []
+}

@@ -1,0 +1,19 @@
+{
+  "name": "Academy • Novo produto",
+  "active": false,
+  "settings": { "executionOrder": "v1", "timezone": "America/Sao_Paulo" },
+  "nodes": [
+    { "parameters": { "httpMethod": "POST", "path": "academy-product-v1", "responseMode": "responseNode" }, "id": "trigger", "name": "Academy • Novo produto", "type": "n8n-nodes-base.webhook", "typeVersion": 2.2, "position": [0, 0] },
+    { "parameters": { "jsCode": "const input = $input.first().json || {}; const auth = String(input.headers?.['x-avila-webhook-token'] || ''); const body = input.body && typeof input.body === 'object' ? input.body : input; const authorized = auth === $env.N8N_WEBHOOK_TOKEN; const allowed = ['mentoria','curso_online','evento','produto_fisico','arquivo','outros']; const type = String(body.type || '').trim(); const title = String(body.title || '').trim(); const valid = allowed.includes(type) && Boolean(title) && title.length <= 180; return [{ json: { authorized, valid, payload: body } }];" }, "id": "validate", "name": "Validar produto", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [240, 0] },
+    { "parameters": { "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 1 }, "conditions": [{ "leftValue": "={{ $json.authorized === true && $json.valid === true }}", "operator": { "type": "boolean", "operation": "true", "singleValue": true }, "rightValue": "" }], "combinator": "and" } }, "id": "if", "name": "Produto autorizado e válido?", "type": "n8n-nodes-base.if", "typeVersion": 2.3, "position": [480, 0] },
+    { "parameters": { "method": "POST", "url": "={{ $env.ACADEMY_ORIGIN + '/api/internal/products' }}", "sendHeaders": true, "headerParameters": { "parameters": [{ "name": "x-academy-internal-token", "value": "={{ $env.N8N_WEBHOOK_TOKEN }}" }, { "name": "Content-Type", "value": "application/json" }] }, "sendBody": true, "specifyBody": "json", "jsonBody": "={{ JSON.stringify($json.payload) }}" }, "id": "persist", "name": "Academy • Persistir produto", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.5, "position": [720, -80] },
+    { "parameters": { "respondWith": "json", "responseBody": "={{ JSON.stringify({ ok: true, product: $json }) }}", "options": { "responseCode": 201 } }, "id": "success", "name": "Responder produto criado", "type": "n8n-nodes-base.respondToWebhook", "typeVersion": 1.5, "position": [960, -80] },
+    { "parameters": { "respondWith": "json", "responseBody": "={{ JSON.stringify({ ok: false, error: $json.authorized === true ? 'Dados do produto inválidos.' : 'Não autorizado.' }) }}", "options": { "responseCode": "={{ $json.authorized === true ? 422 : 401 }}" } }, "id": "reject", "name": "Responder produto rejeitado", "type": "n8n-nodes-base.respondToWebhook", "typeVersion": 1.5, "position": [720, 80] }
+  ],
+  "connections": {
+    "Academy • Novo produto": { "main": [[{ "node": "Validar produto", "type": "main", "index": 0 }]] },
+    "Validar produto": { "main": [[{ "node": "Produto autorizado e válido?", "type": "main", "index": 0 }]] },
+    "Produto autorizado e válido?": { "main": [[{ "node": "Academy • Persistir produto", "type": "main", "index": 0 }], [{ "node": "Responder produto rejeitado", "type": "main", "index": 0 }]] },
+    "Academy • Persistir produto": { "main": [[{ "node": "Responder produto criado", "type": "main", "index": 0 }]] }
+  }
+}

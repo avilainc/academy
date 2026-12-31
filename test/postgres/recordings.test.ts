@@ -9,7 +9,7 @@ import { PostgresRecordings, UploadConflict } from '../../persistence/recordings
 import { FileObjects, R2Objects, sha256 } from '../../persistence/objects.ts';
 
 test('upload PostgreSQL confirma objetos privados, retoma sem duplicar e verifica integridade', async t => {
-  assert(process.env.DATABASE_URL);
+  if (!process.env.DATABASE_URL) { t.skip('DATABASE_URL não configurada para testes PostgreSQL.'); return; }
   const database = new PostgresDatabase(process.env.DATABASE_URL);
   const directory = await mkdtemp(join(tmpdir(),'academy-pg-objects-'));
   const realR2 = process.env.ACADEMY_TEST_R2 === '1';
@@ -36,7 +36,7 @@ test('upload PostgreSQL confirma objetos privados, retoma sem duplicar e verific
     } finally {
       try {
         for (const tenant of tenants) await database.transaction(tenant,async connection => {
-          for (const table of ['media_parts','recordings','academies']) await connection.query('DELETE FROM '+table);
+          for (const table of ['media_jobs','media_parts','recordings','academies']) await connection.query('DELETE FROM '+table);
         });
       } finally {
         await database.close();
@@ -78,12 +78,16 @@ test('upload PostgreSQL confirma objetos privados, retoma sem duplicar e verific
   const expected = {bytes:content.length,chunks:3};
   await recordings.complete(tenants[0],id,expected);
   await recordings.complete(tenants[0],id,expected);
+  if (process.env.MEDIA_ASYNC_PROCESSING === 'true') {
+    assert.deepEqual(await recordings.retry(tenants[0], id), { recording: id, state: 'processing', status: 'queued' });
+    assert.deepEqual(await recordings.processPending(tenants[0], false), { recording: id, state: 'ready' });
+  }
   assert.equal(await recordings.complete(tenants[1],id,expected),null);
   await assert.rejects(recordings.putPart(tenants[0],id,3,Buffer.from('extra')),UploadConflict);
   const resumed = new PostgresRecordings(database,objects);
   const manifest = await resumed.manifest(tenants[0],id);
   assert.equal(manifest.bytes,content.length);
-  assert.equal(manifest.parts.length,3);
+  assert.equal(manifest.parts.length, process.env.MEDIA_ASYNC_PROCESSING === 'true' ? 1 : 3);
   assert(manifest.parts.every(part => part.object_key.startsWith(tenants[0]+'/') && /^[a-f0-9]{64}$/.test(part.digest)));
   async function read(tenant,start,end) {
     const buffers=[];
@@ -102,10 +106,11 @@ test('upload PostgreSQL confirma objetos privados, retoma sem duplicar e verific
   corruptRead=false;
   // Exercise conditional PUT against the real R2 service as well as the filesystem adapter.
   const key=manifest.parts[0].object_key;
-  await backing.put(key,parts[0],sha256(parts[0]));
+  const existingPart=process.env.MEDIA_ASYNC_PROCESSING === 'true' ? content : parts[0];
+  await backing.put(key,existingPart,sha256(existingPart));
   const different=Buffer.from('replacement');
   await assert.rejects(backing.put(key,different,sha256(different)),/divergente/);
-  assert.deepEqual(await backing.get(key),parts[0]);
+  assert.deepEqual(await backing.get(key),existingPart);
   assert.equal((await recordings.list(tenants[0])).length,1);
   await assert.rejects(recordings.putPart(tenants[0],id,0,Buffer.alloc(0)),/inválida/);
   if (realR2) t.diagnostic('Verified actual R2 PUT, conditional retries, GET, integrity and DELETE with PostgreSQL on applications.');

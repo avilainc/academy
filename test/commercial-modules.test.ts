@@ -1,0 +1,76 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { catalog } from '../catalog.ts';
+
+function request(url, method, payload) { const req=Readable.from(payload===undefined?[]:[Buffer.from(JSON.stringify(payload))]);req.url=url;req.method=method;req.headers={host:'localhost:3000',origin:'http://localhost:3000'};return req; }
+async function call(store,url,method,payload){let status,body='';const res={headersSent:false,writeHead(code){status=code;this.headersSent=true;return this;},end(value=''){body+=String(value)}};await store.handle(request(url,method,payload),res,'abraao','producer','producer');return {status,body:body?JSON.parse(body):null};}
+
+test('módulos comerciais e trilhas persistem no tenant SQLite',async t=>{
+  const directory=await mkdtemp(join(tmpdir(),'academy-commercial-modules-'));const store=catalog(directory);t.after(async()=>{store.close();await rm(directory,{recursive:true,force:true})});
+  const resources=[['products',{type:'mentoria',title:'Mentoria Estratégica',description:'Acompanhamento individual',price_cents:19900,details:{frequency:'3 vezes por mês',duration:'6 meses'},payment_methods:['credit_card','pix']}],['affiliates',{name:'Afiliado',email:'affiliate@example.test',commission_bps:1500}],['leads',{name:'Lead',email:'lead@example.test'}],['contracts',{customer:'Cliente',title:'Contrato',amount_cents:1000}],['subscriptions',{customer:'Cliente',title:'Plano',amount_cents:900}],['refunds',{customer:'Cliente',reference:'pay-1',reason:'Desistência',amount_cents:900}]];
+  for(const [resource,payload] of resources){const created=await call(store,'/api/admin/'+resource,'POST',payload);assert.equal(created.status,201);assert.equal((await call(store,'/api/admin/'+resource,'GET')).body.length,1);}
+  const product=(await call(store,'/api/admin/products','GET')).body[0]; assert.equal(product.type,'mentoria'); assert.equal(product.price_cents,19900); assert.match(product.details_json, /frequency/);
+  const n8nProduct=store.createProduct('abraao',{type:'arquivo',title:'Material complementar',description:'Arquivo liberado após a compra',price_cents:490}); assert.equal(n8nProduct.type,'arquivo'); assert.equal(n8nProduct.price_cents,490);
+  const n8nLead=await store.commercialOperation('abraao',{resource:'leads',method:'POST',data:{name:'Lead n8n',email:'n8n@example.test'}}); assert.equal(n8nLead.name,'Lead n8n');
+  assert.equal((await store.commercialOperation('abraao',{resource:'leads',method:'GET'})).length,2);
+  const affiliate=(await call(store,'/api/admin/affiliates','GET')).body[0];
+  const webhook=await call(store,'/api/webhooks/payments','POST',{provider:'test',externalId:'payment-affiliate-1',eventType:'payment.approved',payload:{external_id:'payment-affiliate-1',amount_cents:10000,affiliate_id:affiliate.id}});
+  assert.equal(webhook.status,202);
+  assert.equal((await call(store,'/api/admin/payments/process','POST',{})).body.processed,1);
+  const legacyWebhook=await call(store,'/api/webhooks/payments','POST',{provider:'test',externalId:'payment-affiliate-centavos',eventType:'payment.approved',payload:{external_id:'payment-affiliate-centavos',centavos:2000,affiliate_id:affiliate.id}});
+  assert.equal(legacyWebhook.status,202);
+  assert.equal((await call(store,'/api/admin/payments/process','POST',{})).body.processed,1);
+  const commissions=await call(store,'/api/admin/commissions','GET');
+  assert.equal(commissions.status,200); assert.deepEqual(commissions.body.map(item=>item.commission_cents).sort((a,b)=>a-b),[300,1500]); assert.ok(commissions.body.every(item=>item.status==='pending'));
+  const commissionId=commissions.body[0].id;
+  assert.equal((await call(store,`/api/admin/commissions/${commissionId}/approve`,'POST',{})).status,200);
+  assert.equal((await call(store,`/api/admin/commissions/${commissionId}/pay`,'POST',{})).body.status,'paid');
+  assert.equal((await call(store,`/api/admin/commissions/${commissionId}/pay`,'POST',{})).status,409);
+  assert.equal((await call(store,'/api/admin/leads/'+(await call(store,'/api/admin/leads','GET')).body[0].id,'PATCH',{status:'invalid'})).status,400);
+  const subscription=(await call(store,'/api/admin/subscriptions','GET')).body[0];
+  assert.equal((await store.commercialOperation('abraao',{resource:'subscriptions',id:subscription.id,operation:'cancel'})).status,'cancelled');
+  assert.equal((await store.commercialOperation('abraao',{resource:'subscriptions',id:subscription.id,operation:'activate'})).status,'active');
+  assert.equal((await call(store,'/api/admin/subscriptions/'+subscription.id+'/cancel','POST',{})).status,200);
+  assert.equal((await call(store,'/api/admin/subscriptions/'+subscription.id,'GET')).body[0].status,'cancelled');
+  assert.equal((await call(store,'/api/admin/subscriptions/'+subscription.id+'/activate','POST',{})).status,200);
+  const oldN8n={url:process.env.N8N_PAYMENT_WEBHOOK_URL,token:process.env.N8N_WEBHOOK_TOKEN,fetch:global.fetch};
+  process.env.N8N_PAYMENT_WEBHOOK_URL='https://n8n.example.test/payment'; process.env.N8N_WEBHOOK_TOKEN='test-token';
+  global.fetch=async()=>Response.json({ok:true,link:'https://checkout.example.test/subscription'});
+  const charge=await call(store,'/api/admin/subscriptions/'+subscription.id+'/charge','POST',{});
+  assert.equal(charge.status,200); assert.equal(charge.body.link,'https://checkout.example.test/subscription');
+  global.fetch=oldN8n.fetch;
+  for(const [key,value] of Object.entries({N8N_PAYMENT_WEBHOOK_URL:oldN8n.url,N8N_WEBHOOK_TOKEN:oldN8n.token})) if(value===undefined) delete process.env[key]; else process.env[key]=value;
+  const refund=(await call(store,'/api/admin/refunds','GET')).body[0];
+  assert.equal((await call(store,'/api/admin/refunds/'+refund.id+'/approve','POST',{})).status,200);
+  assert.equal((await call(store,'/api/admin/refunds/'+refund.id,'GET')).body[0].status,'approved');
+  assert.equal((await call(store,'/api/admin/refunds/'+refund.id+'/process','POST',{})).status,200);
+  assert.equal((await call(store,'/api/admin/refunds/'+refund.id+'/cancel','POST',{})).status,409);
+  assert.equal((await call(store,'/api/admin/refunds/'+refund.id,'PATCH',{status:'cancelled'})).status,409);
+  const audit=(await call(store,'/api/admin/commercial-audit','GET')).body;
+  assert.ok(audit.length >= 5); assert.ok(audit.some(item=>item.to_status==='cancelled')); assert.ok(audit.some(item=>item.to_status==='approved'));
+  const report=await call(store,'/api/admin/commercial-report','GET');
+  assert.equal(report.status,200); assert.equal(report.body.paid.count,2); assert.equal(report.body.paid.amount_cents,12000); assert.equal(report.body.commissions.amount_cents,1500); assert.equal(report.body.subscriptions.count,1);
+  const notification=store.queueNotification('abraao',{event:'billing.reminder',recipient:'client@example.test',idempotencyKey:'billing-1',subject:'Lembrete',body:'Sua cobrança vence hoje'});
+  assert.equal(notification.duplicate,false); assert.equal(store.queueNotification('abraao',{event:'billing.reminder',recipient:'client@example.test',idempotencyKey:'billing-1'}).duplicate,true);
+  assert.equal(store.dueNotifications('abraao').length,1);
+  assert.equal(store.ackNotification('abraao',{id:notification.id,status:'sent'}).status,'sent');
+  assert.equal(store.dueNotifications('abraao').length,0);
+  assert.equal(store.setNotificationPreference('abraao',{subject:'billing.reminder',emailEnabled:false}).email_enabled,0);
+  assert.equal(store.queueNotification('abraao',{event:'billing.reminder',recipient:'muted@example.test',idempotencyKey:'billing-muted'}).status,'skipped');
+  assert.equal(store.dueNotifications('abraao').length,0);
+  const campaign=store.createNewsletterCampaign('abraao',{title:'Novidades',subject:'Novidades da academia',body:'Confira as novidades',recipients:['client@example.test']});
+  assert.equal(campaign.status,'scheduled'); assert.equal(store.dueNewsletterCampaigns('abraao').length,1); assert.equal(store.ackNewsletterCampaign('abraao',{id:campaign.id,status:'sent'}).status,'sent');
+  assert.equal(store.setNewsletterSuppression('abraao',{recipient:'blocked@example.test'}).suppressed,true);
+  assert.deepEqual(store.filterNewsletterRecipients('abraao',['client@example.test','blocked@example.test']),['client@example.test']);
+  assert.equal(store.setNewsletterSuppression('abraao',{recipient:'blocked@example.test',suppressed:false}).suppressed,false);
+  assert.equal((await call(store,'/api/admin/newsletter/suppressions','POST',{recipient:'admin-blocked@example.test'})).status,200);
+  assert.equal((await call(store,'/api/admin/newsletter/suppressions','GET')).body.length,1);
+  assert.equal((await call(store,'/api/admin/notifications','GET')).body.length,2); assert.equal((await call(store,'/api/admin/notification-preferences','GET')).body.length,1); assert.equal((await call(store,'/api/admin/newsletter/campaigns','GET')).body.length,1);
+  assert.equal((await call(store,'/api/admin/domains','POST',{hostname:'cursos.example.test'})).status,201);
+  assert.equal(store.updateDomainStatus('abraao',{hostname:'cursos.example.test',provider:'cloudflare',providerId:'cf-test',status:'provisioning',providerResponse:{success:true}}).provider_status,'provisioning');
+  const first=await call(store,'/api/courses','POST',{title:'Curso 1'});const second=await call(store,'/api/courses','POST',{title:'Curso 2'});const track=await call(store,'/api/tracks','POST',{title:'Trilha comercial'});assert.equal(track.status,201);assert.equal((await call(store,'/api/tracks/'+track.body.id+'/courses','POST',{courseIds:[first.body.id,second.body.id]})).status,200);const listed=await call(store,'/api/tracks','GET');assert.deepEqual(listed.body[0].courses.map(item=>item.id),[first.body.id,second.body.id]);
+});

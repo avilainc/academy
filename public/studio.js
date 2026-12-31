@@ -13,6 +13,21 @@ let prepared;
 let preparing = false;
 let activeCapture;
 
+async function refreshDevices() {
+  if (!navigator.mediaDevices?.enumerateDevices) return;
+  const devices = await navigator.mediaDevices.enumerateDevices();
+  for (const [id, kind] of [['camera-device', 'videoinput'], ['microphone-device', 'audioinput']]) {
+    const select = el(id);
+    const selected = select.value;
+    select.replaceChildren(new Option('Padrão do navegador', ''));
+    devices.filter(device => device.kind === kind).forEach((device, index) => {
+      const label = device.label || `${kind === 'videoinput' ? 'Câmera' : 'Microfone'} ${index + 1}`;
+      select.append(new Option(label, device.deviceId));
+    });
+    if ([...select.options].some(option => option.value === selected)) select.value = selected;
+  }
+}
+
 function lock(value) {
   busy = value;
   el('fields').disabled = value;
@@ -84,7 +99,14 @@ async function prepareCapture() {
   try {
     if (!window.MediaRecorder || !navigator.mediaDevices) throw Error('unsupported');
     if (mode === 'screen' || mode === 'combined') streams.push(await navigator.mediaDevices.getDisplayMedia({ video: true }));
-    streams.push(await navigator.mediaDevices.getUserMedia({ audio: true, video: mode === 'camera' || mode === 'combined' }));
+    const cameraId = el('camera-device').value;
+    const microphoneId = el('microphone-device').value;
+    const wantsVideo = mode === 'camera' || mode === 'combined';
+    streams.push(await navigator.mediaDevices.getUserMedia({
+      audio: microphoneId ? { deviceId: { exact: microphoneId } } : true,
+      video: wantsVideo ? (cameraId ? { deviceId: { exact: cameraId } } : true) : false
+    }));
+    await refreshDevices();
     let capture;
     if (mode === 'combined') {
       composition = await pictureInPicture(streams[0], streams[1]);
@@ -184,6 +206,9 @@ el('import-media').onchange = async event => {
 };
 el('prepare').onclick = prepareCapture;
 el('cancel-preview').onclick = cancelPreview;
+el('refresh-devices').onclick = () => refreshDevices().catch(() => message('Não foi possível listar os dispositivos.'));
+navigator.mediaDevices?.addEventListener?.('devicechange', () => refreshDevices().catch(() => {}));
+refreshDevices().catch(() => {});
 
 el('settings').onsubmit = async event => {
   event.preventDefault();

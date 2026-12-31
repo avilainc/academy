@@ -1,0 +1,13 @@
+{
+  "name": "Academy - Notificações e Mensageria",
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "nodes": [
+    { "parameters": { "httpMethod": "POST", "path": "academy-notifications", "responseMode": "responseNode" }, "id": "trigger", "name": "Academy • Evento de notificação", "type": "n8n-nodes-base.webhook", "typeVersion": 2, "position": [0, 0] },
+    { "parameters": { "jsCode": "const input = $input.first().json || {}; const body = input.body ?? input; if (String(input.headers?.['x-avila-webhook-token'] || '') !== $env.N8N_WEBHOOK_TOKEN) throw new Error('Notificação não autorizada.'); if (!body.tenant || !body.event || !body.recipient) throw new Error('Notificação inválida.'); return [{ json: { ...body, channel: body.channel ?? 'email', idempotencyKey: body.idempotencyKey ?? `${body.tenant}:${body.event}:${body.recipient}` } }];" }, "id": "validate", "name": "Validar evento", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [220, 0] },
+    { "parameters": { "method": "POST", "url": "={{ $env.ACADEMY_ORIGIN + '/api/internal/notifications' }}", "sendHeaders": true, "headerParameters": { "parameters": [{ "name": "x-academy-internal-token", "value": "={{ $env.N8N_WEBHOOK_TOKEN }}" }] }, "sendBody": true, "specifyBody": "json", "jsonBody": "={{ JSON.stringify($json) }}" }, "id": "ack", "name": "Enfileirar notificação", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": [460, 0] },
+    { "parameters": { "respondWith": "json", "responseBody": "={{ { ok: true, idempotencyKey: $json.idempotencyKey } }}" }, "id": "response", "name": "Responder evento", "type": "n8n-nodes-base.respondToWebhook", "typeVersion": 1.4, "position": [700, 0] }
+  ],
+  "connections": { "Academy • Evento de notificação": { "main": [[{ "node": "Validar evento", "type": "main", "index": 0 }]] }, "Validar evento": { "main": [[{ "node": "Enfileirar notificação", "type": "main", "index": 0 }]] }, "Enfileirar notificação": { "main": [[{ "node": "Responder evento", "type": "main", "index": 0 }]] } },
+  "pinData": {}, "tags": []
+}

@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Administração • Ávila Academy</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body class="admin-shell">
+    <aside class="admin-sidebar">
+      <a class="brand" href="/admin"
+        ><span class="brand-mark">A</span><span>Ávila Academy</span></a
+      >
+      <p class="sidebar-label">Gestão da academia</p>
+      <nav class="admin-nav" aria-label="Navegação administrativa">
+        <button class="nav-item active" data-section="overview">
+          ⌂ <span>Visão geral</span></button
+        ><button class="nav-item" data-section="courses">
+          ▤ <span>Cursos</span></button
+        ><button class="nav-item" data-section="students">
+          ♙ <span>Alunos</span></button
+        ><button class="nav-item" data-section="content">
+          ◈ <span>Conteúdo</span></button
+        ><button class="nav-item" data-section="finance">
+          ▣ <span>Financeiro</span></button
+        ><button class="nav-item" data-section="appearance">
+          ✦ <span>Aparência</span></button
+        ><button class="nav-item" data-section="reports">
+          ⌁ <span>Relatórios</span></button
+        ><button class="nav-item" data-section="settings">
+          ⚙ <span>Configurações</span>
+        </button>
+      </nav>
+      <div class="sidebar-bottom">
+        <a href="/aluno">Área do aluno</a>
+        <form method="post" action="/auth/logout">
+          <button type="submit">Sair</button>
+        </form>
+      </div>
+    </aside>
+    <main class="admin-main">
+      <header class="admin-topbar">
+        <button id="sidebar-toggle" class="icon-button" aria-label="Abrir menu">
+          ☰
+        </button>
+        <div>
+          <p class="eyebrow">ÁVILA ACADEMY</p>
+          <h1 id="page-title">Visão geral</h1>
+        </div>
+        <div class="top-actions">
+          <span class="role-badge">Administrador</span
+          ><span class="avatar">A</span>
+        </div>
+      </header>
+      <section class="admin-section active" data-panel="overview">
+        <div class="section-intro">
+          <div>
+            <p class="eyebrow">Resumo da academia</p>
+            <h2>Acompanhe o desempenho da sua academia.</h2>
+          </div>
+          <span class="sync-label" id="last-sync">Sincronizando…</span>
+        </div>
+        <div class="stat-grid">
+          <article class="stat-card">
+            <span>Receita mensal</span
+            ><strong class="muted-stat">Sem dados</strong
+            ><small>Conecte seu financeiro para acompanhar</small>
+          </article>
+          <article class="stat-card">
+            <span>Alunos ativos</span
+            ><strong class="muted-stat">Sem dados</strong
+            ><small>A matrícula aparecerá aqui</small>
+          </article>
+          <article class="stat-card">
+            <span>Cursos publicados</span
+            ><strong class="muted-stat">Sem dados</strong
+            ><small>Gerencie seus cursos em Cursos</small>
+          </article>
+          <article class="stat-card">
+            <span>Vendas no mês</span
+            ><strong class="muted-stat">Sem dados</strong
+            ><small>As vendas serão exibidas aqui</small>
+          </article>
+        </div>
+        <div class="overview-grid">
+          <article class="panel-card chart-card">
+            <div class="panel-heading">
+              <div>
+                <h3>Desempenho comercial</h3>
+                <p>Receita dos últimos meses</p>
+              </div>
+              <span class="empty-pill">Aguardando dados</span>
+            </div>
+            <div class="empty-chart">
+              Os dados comerciais aparecerão após as primeiras vendas.
+              <div class="chart-line"></div>
+            </div>
+          </article>
+          <article class="panel-card">
+            <div class="panel-heading">
+              <div>
+                <h3>Consumo do plano</h3>
+                <p>Uso atual da sua academia</p>
+              </div>
+              <button id="refresh" class="text-button" type="button">
+                Atualizar
+              </button>
+            </div>
+            <div id="usage" class="usage-list" aria-live="polite">
+              Carregando…
+            </div>
+          </article>
+        </div>
+      </section>
+      <section class="admin-section" data-panel="courses">
+        <div class="section-intro">
+          <div>
+            <p class="eyebrow">Catálogo</p>
+            <h2>Cursos</h2>
+            <p>Crie, organize e publique seus treinamentos.</p>
+          </div>
+          <a class="primary-button" href="/">Gerenciar cursos</a>
+        </div>
+        <div class="empty-state">
+          <span class="empty-icon">▤</span>
+          <h3>Seus cursos em um só lugar</h3>
+          <p>
+            Use o gerenciador para criar treinamentos, módulos e liberar
+            acessos.
+          </p>
+          <a class="secondary-button" href="/">Abrir catálogo</a>
+        </div>
+      </section>
+      <section class="admin-section" data-panel="students">
+        <div class="section-intro">
+          <div>
+            <p class="eyebrow">Relacionamento</p>
+            <h2>Alunos</h2>
+            <p>Acompanhe acessos e matrículas da academia.</p>
+          </div>
+        </div>
+        <div class="empty-state">
+          <span class="empty-icon">♙</span>
+          <h3>Nenhum aluno para exibir</h3>
+          <p>Quando você liberar um curso, os alunos aparecerão nesta área.</p>
+        </div>
+      </section>
+      <section class="admin-section" data-panel="content">
+        <div class="section-intro">
+          <div>
+            <p class="eyebrow">Produção</p>
+            <h2>Conteúdo</h2>
+            <p>Organize aulas, gravações e materiais.</p>
+          </div>
+          <a class="primary-button" href="/">Abrir biblioteca</a>
+        </div>
+        <div class="empty-state">
+          <span class="empty-icon">◈</span>
+          <h3>Biblioteca de conteúdo</h3>
+          <p>Comece criando uma aula ou enviando uma gravação.</p>
+        </div>
+      </section>
+      <section class="admin-section" data-panel="finance">
+        <div class="section-intro">
+          <div>
+            <p class="eyebrow">Receita</p>
+            <h2>Financeiro</h2>
+            <p>Crie cobranças e acompanhe os eventos financeiros.</p>
+          </div>
+          <a class="primary-button" href="/vendas">Abrir Vendas</a>
+        </div>
+        <article class="panel-card">
+          <h3>Nova cobrança</h3>
+          <p class="helper">
+            Os eventos são processados automaticamente e com segurança.
+          </p>
+          <form id="charge" class="form-grid">
+            <label>Título<input name="title" required maxlength="160" /></label
+            ><label
+              >Valor da cobrança (R$)<input
+                name="reais"
+                type="number"
+                min="1"
+                step="0.01"
+                required /></label
+            ><label>E-mail<input name="email" type="email" /></label
+            ><label>Referência<input name="reference" maxlength="255" /></label
+            ><button class="primary-button form-wide">Criar cobrança</button>
+          </form>
+          <p id="payment-status" role="status"></p>
+        </article>
+      </section>
+      <section class="admin-section" data-panel="appearance">
+        <div class="section-intro">
+          <div>
+            <p class="eyebrow">Marca</p>
+            <h2>Aparência</h2>
+            <p>Personalize a experiência que seus alunos enxergam.</p>
+          </div>
+        </div>
+        <article class="panel-card">
+          <form id="appearance-form">
+            <label
+              >Nome da academia<input
+                id="academy-name"
+                value="Ávila Academy"
+                maxlength="80"
+            /></label>
+            <fieldset>
+              <legend>Cor principal</legend>
+              <div class="color-options">
+                <button
+                  type="button"
+                  class="color-choice selected"
+                  data-color="#8b5cf6"
+                  style="--swatch: #8b5cf6"
+                ></button
+                ><button
+                  type="button"
+                  class="color-choice"
+                  data-color="#2563eb"
+                  style="--swatch: #2563eb"
+                ></button
+                ><button
+                  type="button"
+                  class="color-choice"
+                  data-color="#0f9f75"
+                  style="--swatch: #0f9f75"
+                ></button
+                ><button
+                  type="button"
+                  class="color-choice"
+                  data-color="#e5484d"
+                  style="--swatch: #e5484d"
+                ></button>
+              </div>
+            </fieldset>
+            <div class="theme-options">
+              <button
+                type="button"
+                class="theme-choice selected"
+                data-theme="dark"
+              >
+                Escuro</button
+              ><button type="button" class="theme-choice" data-theme="light">
+                Claro
+              </button>
+            </div>
+            <div class="white-label-preview" id="white-label-preview">
+              <div>
+                <strong id="preview-name">Ávila Academy</strong
+                ><span>Área do aluno</span>
+              </div>
+              <h3>Aprenda no seu ritmo.</h3>
+              <p>Continue evoluindo com nossos treinamentos exclusivos.</p>
+              <button type="button">Explorar cursos</button>
+            </div>
+            <button class="primary-button" type="submit">
+              Salvar aparência
+            </button>
+            <p id="appearance-status" role="status"></p>
+          </form>
+        </article>
+      </section>
+      <section class="admin-section" data-panel="reports">
+        <div class="section-intro">
+          <div>
+            <p class="eyebrow">Acompanhamento</p>
+            <h2>Relatórios</h2>
+            <p>Indicadores da sua operação em um só lugar.</p>
+          </div>
+        </div>
+        <div class="empty-state">
+          <span class="empty-icon">⌁</span>
+          <h3>Relatórios em preparação</h3>
+          <p>
+            Assim que houver atividade suficiente, seus indicadores serão
+            consolidados aqui.
+          </p>
+        </div>
+      </section>
+      <section class="admin-section" data-panel="settings">
+        <div class="section-intro">
+          <div>
+            <p class="eyebrow">Preferências</p>
+            <h2>Configurações</h2>
+            <p>Defina os limites e a organização da sua academia.</p>
+          </div>
+        </div>
+        <article class="panel-card">
+          <h3>Limites do plano</h3>
+          <form id="limits" class="form-grid">
+            <label
+              >Armazenamento<input
+                name="storageBytes"
+                type="number"
+                min="0"
+                required /></label
+            ><button class="primary-button form-wide">Salvar limites</button>
+          </form>
+          <p id="limits-status" role="status"></p>
+        </article>
+        <article class="panel-card">
+          <h3>Organização da vitrine</h3>
+          <p class="helper">Escolha como os alunos verão seus cursos.</p>
+          <form id="template">
+            <label
+              >Modelo da vitrine<select name="template">
+                <option value="grid">Cards em destaque</option>
+                <option value="list">Lista compacta</option>
+              </select></label
+            ><button class="primary-button">Salvar organização</button>
+          </form>
+          <p id="template-status" role="status"></p>
+        </article>
+      </section>
+    </main>
+    <script src="/admin.js"></script>
+    <script src="/operations.js"></script>
+  </body>
+</html>

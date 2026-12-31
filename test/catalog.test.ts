@@ -68,3 +68,23 @@ test('catálogo autoriza cada academia e reordena módulos atomicamente',async t
   assert.deepEqual(b,[]);
   assert.equal((await call('/api/courses','POST',{title:'   '})).status,400);
 });
+
+test('worker de mídia lista a fila e permite reprocessar uma falha', async t => {
+  const previous = process.env.MEDIA_ASYNC_PROCESSING;
+  process.env.MEDIA_ASYNC_PROCESSING = 'true';
+  const directory = await mkdtemp(join(tmpdir(), 'academy-media-jobs-'));
+  const store = catalog(directory);
+  const server = createServer((req,res) => store.handle(req,res,req.headers['x-tenant'] ?? 'a', 'producer', 'producer')).listen(0,'127.0.0.1');
+  await once(server,'listening');
+  t.after(async () => { if (previous === undefined) delete process.env.MEDIA_ASYNC_PROCESSING; else process.env.MEDIA_ASYNC_PROCESSING = previous; await new Promise(resolve => server.close(resolve)); store.close(); await rm(directory,{recursive:true,force:true}); });
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const call = (path, method = 'GET', body) => fetch(base + path, { method, body: body === undefined ? undefined : method === 'PUT' ? body : JSON.stringify(body), headers: { 'x-tenant': 'a', 'content-type': 'application/json' } });
+  const recording = await (await call('/api/recordings','POST',{title:'Aula',course:'Curso',unit:'Módulo',mime:'video/webm'})).json();
+  await call(`/api/recordings/${recording.id}/chunks?number=0`, 'PUT', 'video');
+  const completed = await call(`/api/recordings/${recording.id}/complete`, 'POST', { bytes: 5, chunks: 1 });
+  assert.equal(completed.status, 202);
+  assert.equal((await call('/api/admin/media/jobs')).status, 200);
+  const retried = await call(`/api/admin/media/jobs/${recording.id}/retry`, 'POST');
+  assert.equal(retried.status, 202);
+  assert.equal((await retried.json()).status, 'queued');
+});
