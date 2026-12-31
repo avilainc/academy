@@ -24,6 +24,15 @@
 - Preferências de notificação podem ser alteradas pelo painel ou pelo webhook autenticado do n8n e são aplicadas antes do enfileiramento de e-mails.
 - Mensageria transacional usa templates por evento no n8n e mantém histórico de entrega persistido na Academy.
 
+## Implementado em 31/12/2026 (somente PostgreSQL; ainda não publicado)
+
+- Produto ligado a um curso: pagamento aprovado libera o acesso; reembolso, cancelamento e atraso além da carência retiram. Matrícula manual não é retirada.
+- Assinaturas: renovação por pagamento, atraso automático e suspensão após a carência.
+- Afiliados: comissão por produto, aprovação só após a garantia e registro do pagamento (a transferência é manual).
+- Domínios: diagnóstico de TXT, DNS e certificado no painel; workflow de sincronização com a Cloudflare.
+- Pendências no painel (mídia, pagamento, e-mail, domínio, assinatura) com reprocessamento; workflow de alerta por e-mail.
+- Testes de navegador autenticados e runbooks em `docs/RUNBOOKS.md`.
+
 ## Em validação externa
 
 - Login OIDC com conta real de produção.
@@ -33,26 +42,9 @@
 - Migração da base de produção quando a cópia real for disponibilizada.
 - Backup externo e rotina automática de recuperação em ambiente real.
 
-## Próximos blocos de desenvolvimento
+## Próximos passos (dependem de decisão ou de serviço externo)
 
-### Produto e vendas
-
-- Conectar a criação de produto aos eventos de pagamento e liberação de acesso.
-- Completar recorrência, cobrança vencida, cancelamento e reembolso com provedor real.
-- Criar regras de comissão e painel de pagamento para afiliados.
-
-### Mensageria
-
-### Domínios e operação
-
-- Conectar o cadastro de domínio ao workflow Cloudflare com token interno.
-- Sincronizar status do Custom Hostname, SSL e DNS.
-- Automatizar atualização da origem/Caddy depois da validação.
-- Exibir diagnóstico de DNS, certificado e propagação no painel.
-
-### Qualidade e produção
-
-- Validar fluxos com contas reais sem expor credenciais nos testes.
-- Executar testes de navegador autenticados.
-- Adicionar observabilidade, alertas de falha e reprocessamento de jobs.
-- Documentar runbooks de deploy, rollback e recuperação.
+- Auth: enviar `email_verified` verdadeiro somente para e-mail confirmado; depois ligar `ACADEMY_CLAIM_BY_EMAIL=1`.
+- Provedor de pagamento: o n8n precisa consultar o pagamento e enviar `reference`, `email` e `amount_cents` para `/api/webhooks/payments`. O aviso direto do Mercado Pago não traz esses dados.
+- Reembolso de dinheiro no provedor continua manual.
+- Importar e ativar no n8n `academy-dominios-status.json` e `academy-alertas.json` (este usa `ACADEMY_ALERT_EMAIL`, `ACADEMY_EMAIL_WEBHOOK_URL` e `ACADEMY_EMAIL_WEBHOOK_TOKEN`).

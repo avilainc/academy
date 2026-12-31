@@ -302,7 +302,8 @@ export function academyServer(options = {}) {
         } catch (error) { res.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: error.message === 'Arquivo acima do limite.' ? error.message : 'Arquivo inválido.' })); }
         return;
       }
-      if (pathname === '/api/student/courses' && authorized.email) await store.claimPurchases?.(tenant, authorized.sub, authorized.email);
+      // Desligado por padrão: o Auth hoje envia email_verified sempre verdadeiro.
+      if (pathname === '/api/student/courses' && authorized.email && process.env.ACADEMY_CLAIM_BY_EMAIL === '1') await store.claimPurchases?.(tenant, authorized.sub, authorized.email);
       await store.handle(req,res,tenant,authorized.sub,authorized.role); return;
     }
     if (req.method !== 'GET') { res.writeHead(405, { Allow: 'GET' }).end(); return; }
