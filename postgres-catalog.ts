@@ -8,6 +8,7 @@ import { PostgresAttachments } from './persistence/attachments.ts';
 import { PostgresCommercial } from './persistence/commercial.ts';
 import { PostgresTracks } from './persistence/tracks.ts';
 import { PostgresTraining } from './persistence/training.ts';
+import { claimGrants } from './persistence/access.ts';
 import { searchOidcDirectory } from './directory.ts';
 import { sendTransactionalEmail } from './email.ts';
 import { createPaymentThroughN8n, provisionDomainThroughN8n } from './n8n.ts';
@@ -233,6 +234,10 @@ export class PostgresCatalog {
     return parsed;
   }
 
+  async claimPurchases(tenant, subject, email) {
+    return this.database.transaction(tenant, connection => claimGrants(connection, tenant, subject, email));
+  }
+
   async handle(req, res, tenant, subject, role) {
     if (role === 'admin') role = 'producer';
     const url = new URL(req.url, 'http://localhost');
@@ -441,6 +446,22 @@ export class PostgresCatalog {
         if (role !== 'producer') { res.writeHead(403).end(); return; }
         const retried = await this.recordings.retry(tenant, retryMedia[1]);
         if (!retried) { send(404, { error: 'Processamento não encontrado.' }); return; }
+        send(202, retried); return;
+      }
+      if (url.pathname === '/api/admin/payouts' && req.method === 'GET') {
+        if (role !== 'producer') { res.writeHead(403).end(); return; }
+        send(200, await this.commercial.payouts(tenant)); return;
+      }
+      const payout = url.pathname.match(/^\/api\/admin\/affiliates\/([a-f0-9-]{36})\/payout$/);
+      if (payout && req.method === 'POST') {
+        if (role !== 'producer') { res.writeHead(403).end(); return; }
+        send(201, await this.commercial.payoutAffiliate(tenant, payout[1], (await json(req, 4096)).reference, role)); return;
+      }
+      const retryPayment = url.pathname.match(/^\/api\/admin\/payments\/([a-f0-9-]{36})\/retry$/);
+      if (retryPayment && req.method === 'POST') {
+        if (role !== 'producer') { res.writeHead(403).end(); return; }
+        const retried = await this.commercial.retryPayment(tenant, retryPayment[1]);
+        if (!retried) { send(404, { error: 'Evento com falha não encontrado.' }); return; }
         send(202, retried); return;
       }
       if (url.pathname === '/api/webhooks/payments' && req.method === 'POST') {

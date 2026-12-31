@@ -63,7 +63,7 @@ export async function authenticate(req, res, tenant, resolveMemberRole, persistM
       if (!persistedRole && role !== 'student' && persistMember) await persistMember(tenant, claims.sub, role);
       for (const [key,value] of sessions) if (value.expires<Date.now()) sessions.delete(key);
       const token=secret();
-      sessions.set(token,{tenant,sub:claims.sub,role,expires:Date.now()+28800000});
+      sessions.set(token,{tenant,sub:claims.sub,email:claims.email_verified===true && typeof claims.email==='string'?claims.email.toLowerCase():'',role,expires:Date.now()+28800000});
       res.setHeader('Set-Cookie','academy_session='+token+'; HttpOnly; SameSite=Lax; Path=/; Max-Age=28800'+secure);
       redirect(flow.returnTo || (role==='admin'?'/admin':role==='producer'?'/professor':'/aluno')); return true;
     } catch { res.writeHead(401).end('Não foi possível validar o login. Inicie novamente.'); return true; }

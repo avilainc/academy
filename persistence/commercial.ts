@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { applyEvent, restoreSubscription, revokePayment, revokeSubscription, sweepOverdue, PAID, REFUNDED, CANCELLED } from './access.ts';
 
 const statuses = {
   products: new Set(['draft','active','archived']),
@@ -7,6 +8,7 @@ const statuses = {
   refunds: new Set(['requested', 'approved', 'rejected', 'processed', 'cancelled'])
 };
 const nullableDateFields = new Set(['starts_at', 'ends_at', 'next_charge']);
+const nullableFields = new Set([...nullableDateFields, 'course_id', 'affiliate_commission_bps']);
 const requiredFields = {
   products: ['type','title'],
   affiliates: ['name', 'email'], leads: ['name', 'email'], contracts: ['customer', 'title'],
@@ -36,7 +38,7 @@ export class PostgresCommercial {
 
   async module(tenant, resource, method, id, data = {}) {
     const config = {
-      products: ['products', ['type','title','sales_url','description','category','guarantee_days','billing_type','price_cents','currency','terms_enabled','terms_text','payment_methods','details_json','status']],
+      products: ['products', ['type','title','sales_url','description','category','guarantee_days','billing_type','price_cents','currency','terms_enabled','terms_text','payment_methods','details_json','status','course_id','affiliate_commission_bps']],
       affiliates: ['affiliates', ['name','email','commission_bps','status']],
       leads: ['leads', ['name','email','phone','product','status','notes']],
       contracts: ['contracts', ['customer','title','amount_cents','status','starts_at','ends_at']],
@@ -52,8 +54,8 @@ export class PostgresCommercial {
         if (resource === 'products') { data.payment_methods = JSON.stringify(Array.isArray(data.payment_methods) ? data.payment_methods : []); data.details_json = JSON.stringify(data.details && typeof data.details === 'object' ? data.details : {}); data.guarantee_days = Number(data.guarantee_days ?? 7); data.price_cents = Number(data.price_cents ?? 0); data.terms_enabled = data.terms_enabled ? true : false; data.currency = String(data.currency || 'BRL').toUpperCase(); data.billing_type = String(data.billing_type || 'one_time'); if (!['mentoria','curso_online','evento','produto_fisico','arquivo','outros'].includes(String(data.type)) || !['one_time','subscription'].includes(data.billing_type) || !['BRL','USD'].includes(data.currency) || !Number.isSafeInteger(data.guarantee_days) || data.guarantee_days < 0 || !Number.isSafeInteger(data.price_cents) || data.price_cents < 0) throw new Error('Dados do produto inválidos.'); }
         validateCommercialData(resource, data, fields);
         const newId = id ?? randomUUID(); const values = fields.map(field => {
-          if (data[field] !== undefined) return nullableDateFields.has(field) && data[field] === '' ? null : data[field];
-          if (nullableDateFields.has(field)) return null;
+          if (data[field] !== undefined) return nullableFields.has(field) && data[field] === '' ? null : data[field];
+          if (nullableFields.has(field)) return null;
           if (field === 'status') return resource === 'leads' ? 'new' : resource === 'refunds' ? 'requested' : resource === 'contracts' ? 'pending' : resource === 'affiliates' ? 'active' : 'active';
           if (field === 'interval') return 'month';
           if (field === 'guarantee_days') return 7;
@@ -74,7 +76,7 @@ export class PostgresCommercial {
       const allowed = fields.filter(field => data[field] !== undefined); if (!allowed.length) throw new Error('Nenhuma alteração enviada.');
       if ((resource === 'subscriptions' || resource === 'refunds') && data.status !== undefined) throw Object.assign(new Error('Use a ação de ciclo de vida para alterar o status.'), { statusCode: 409 });
       const previous = data.status !== undefined ? (await connection.query(`SELECT status FROM ${table} WHERE tenant=$1 AND id=$2`, [tenant,id])).rows[0]?.status : undefined;
-      const values = allowed.map(field => data[field]);
+      const values = allowed.map(field => nullableFields.has(field) && data[field] === '' ? null : data[field]);
       if (resource === 'leads' || resource === 'refunds') { allowed.push('updated_at'); values.push(new Date()); }
       const result = await connection.query(`UPDATE ${table} SET ${allowed.map((field,index)=>field+'=$'+(index+1)).join(',')} WHERE tenant=$${values.length+1} AND id=$${values.length+2} RETURNING *`, [...values,tenant,id]);
       if (!result.rows[0]) throw new Error('Registro não encontrado.');
@@ -177,10 +179,11 @@ export class PostgresCommercial {
     const target = { approve: 'approved', pay: 'paid', cancel: 'cancelled' }[operation];
     if (!target) throw new Error('Operação inválida.');
     return this.database.transaction(tenant, async connection => {
-      const current = (await connection.query('SELECT status FROM affiliate_commissions WHERE tenant=$1 AND id=$2 FOR UPDATE', [tenant, id])).rows[0];
+      const current = (await connection.query('SELECT status,available_at FROM affiliate_commissions WHERE tenant=$1 AND id=$2 FOR UPDATE', [tenant, id])).rows[0];
       if (!current) return null;
       const allowed = { pending: ['approved', 'cancelled'], approved: ['paid', 'cancelled'] }[current.status] ?? [];
       if (!allowed.includes(target)) throw Object.assign(new Error('Transição de comissão inválida.'), { statusCode: 409 });
+      if (target === 'approved' && current.available_at && current.available_at > new Date()) throw Object.assign(new Error('A comissão só pode ser aprovada após o prazo de garantia.'), { statusCode: 409 });
       const updated = (await connection.query(`UPDATE affiliate_commissions SET status=$1,paid_at=${target === 'paid' ? 'now()' : 'NULL'}
         WHERE tenant=$2 AND id=$3 RETURNING *`, [target, tenant, id])).rows[0];
       await connection.query('INSERT INTO commercial_audit(id,tenant,resource,resource_id,from_status,to_status,actor) VALUES($1,$2,$3,$4,$5,$6,$7)', [randomUUID(), tenant, 'commissions', id, current.status, target, actor]);
@@ -218,6 +221,9 @@ export class PostgresCommercial {
         : { requested: ['approved','rejected','cancelled'], approved: ['processed','cancelled'] };
       if (!(allowed[current.status] ?? []).includes(target)) throw Object.assign(new Error('Transição de status inválida.'), { statusCode: 409 });
       const updated = (await connection.query(`UPDATE ${table} SET status=$1${resource === 'refunds' ? ',updated_at=now()' : ''} WHERE tenant=$2 AND id=$3 RETURNING *`, [target,tenant,id])).rows[0];
+      if (target === 'cancelled' && resource === 'subscriptions') await revokeSubscription(connection, tenant, id);
+      if (target === 'active') await restoreSubscription(connection, tenant, id);
+      if (target === 'processed') await revokePayment(connection, tenant, updated.reference);
       await connection.query('INSERT INTO commercial_audit(id,tenant,resource,resource_id,from_status,to_status,actor) VALUES($1,$2,$3,$4,$5,$6,$7)', [randomUUID(),tenant,resource,id,current.status,target,actor]);
       return updated;
     });
@@ -226,29 +232,43 @@ export class PostgresCommercial {
   async processPayments(tenant) {
     return this.database.transaction(tenant, async connection => {
       const events = (await connection.query(`SELECT id,event_type,external_id,payload FROM payment_events
-        WHERE tenant=$1 AND status='received' ORDER BY created_at,id LIMIT 100`, [tenant])).rows;
-      const accepted = new Set(['payment','payment.approved','refund','refund.created','cancel','subscription.cancelled']);
-      let processed = 0, ignored = 0;
+        WHERE tenant=$1 AND status='received' ORDER BY created_at,id LIMIT 100 FOR UPDATE SKIP LOCKED`, [tenant])).rows;
+      let processed = 0, ignored = 0, failed = 0;
       for (const event of events) {
-        const status = accepted.has(event.event_type) ? 'processed' : 'ignored';
-        await connection.query('UPDATE payment_events SET status=$1 WHERE tenant=$2 AND id=$3', [status, tenant, event.id]);
-        if (status === 'processed') {
-          processed++;
-          const payload = event.payload ?? {};
-          const affiliateId = String(payload.affiliate_id ?? '');
-          const amount = Math.max(0, Math.round(Number(payload.amount_cents ?? payload.centavos ?? 0)));
-          if (['payment','payment.approved'].includes(event.event_type) && affiliateId && amount) {
-            const affiliate = (await connection.query("SELECT id,commission_bps FROM affiliates WHERE tenant=$1 AND id=$2 AND status='active'", [tenant, affiliateId])).rows[0];
-            if (affiliate) {
-              const commission = Math.floor(amount * Number(affiliate.commission_bps) / 10000);
-              await connection.query(`INSERT INTO affiliate_commissions(id,tenant,affiliate_id,payment_reference,amount_cents,commission_cents,status)
-                VALUES($1,$2,$3,$4,$5,$6,'pending') ON CONFLICT(tenant,payment_reference) DO NOTHING`,
-                [randomUUID(), tenant, affiliate.id, event.external_id, amount, commission]);
-            }
-          }
-        } else ignored++;
+        const accepted = PAID.has(event.event_type) || REFUNDED.has(event.event_type) || CANCELLED.has(event.event_type);
+        const error = accepted ? await applyEvent(connection, tenant, event) : '';
+        const status = !accepted ? 'ignored' : error ? 'failed' : 'processed';
+        await connection.query('UPDATE payment_events SET status=$1,error=$2 WHERE tenant=$3 AND id=$4', [status, error, tenant, event.id]);
+        if (status === 'processed') processed++; else if (status === 'failed') failed++; else ignored++;
       }
-      return { processed, ignored };
+      await sweepOverdue(connection, tenant);
+      return failed ? { processed, ignored, failed } : { processed, ignored };
     });
+  }
+
+  async retryPayment(tenant, id) {
+    return this.database.transaction(tenant, async connection => (await connection.query(
+      "UPDATE payment_events SET status='received',error='' WHERE tenant=$1 AND id=$2 AND status='failed' RETURNING id,status", [tenant, id])).rows[0] ?? null);
+  }
+
+  async payoutAffiliate(tenant, affiliateId, reference, actor = 'producer') {
+    const value = String(reference ?? '').trim();
+    if (!value || value.length > 255) throw new Error('Informe a referência do pagamento.');
+    return this.database.transaction(tenant, async connection => {
+      const due = (await connection.query("SELECT id,commission_cents FROM affiliate_commissions WHERE tenant=$1 AND affiliate_id=$2 AND status='approved' FOR UPDATE", [tenant, affiliateId])).rows;
+      if (!due.length) throw Object.assign(new Error('Não há comissões aprovadas para este afiliado.'), { statusCode: 409 });
+      const payout = (await connection.query(`INSERT INTO affiliate_payouts(id,tenant,affiliate_id,amount_cents,commissions,reference)
+        VALUES($1,$2,$3,$4,$5,$6) RETURNING *`, [randomUUID(), tenant, affiliateId, due.reduce((sum, row) => sum + Number(row.commission_cents), 0), due.length, value])).rows[0];
+      await connection.query("UPDATE affiliate_commissions SET status='paid',paid_at=now(),payout_id=$1 WHERE tenant=$2 AND id = ANY($3)", [payout.id, tenant, due.map(row => row.id)]);
+      await connection.query('INSERT INTO commercial_audit(id,tenant,resource,resource_id,from_status,to_status,actor) VALUES($1,$2,$3,$4,$5,$6,$7)', [randomUUID(), tenant, 'payouts', payout.id, null, 'paid', actor]);
+      return payout;
+    });
+  }
+
+  async payouts(tenant) {
+    return this.database.transaction(tenant, async connection => (await connection.query(`
+      SELECT p.*, a.name AS affiliate_name FROM affiliate_payouts p
+      JOIN affiliates a ON a.tenant=p.tenant AND a.id=p.affiliate_id
+      WHERE p.tenant=$1 ORDER BY p.created_at DESC LIMIT 200`, [tenant])).rows);
   }
 }
