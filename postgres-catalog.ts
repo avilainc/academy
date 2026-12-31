@@ -9,6 +9,7 @@ import { PostgresCommercial } from './persistence/commercial.ts';
 import { PostgresTracks } from './persistence/tracks.ts';
 import { PostgresTraining } from './persistence/training.ts';
 import { claimGrants } from './persistence/access.ts';
+import { collectAlerts, diagnoseDomain } from './operations.ts';
 import { searchOidcDirectory } from './directory.ts';
 import { sendTransactionalEmail } from './email.ts';
 import { createPaymentThroughN8n, provisionDomainThroughN8n } from './n8n.ts';
@@ -172,6 +173,15 @@ export class PostgresCatalog {
     return this.database.transaction(tenant, async connection => (await connection.query(`UPDATE domains SET provider=$1,provider_id=$2,provider_status=$3,provider_response=$4::jsonb,provider_updated=now()
       WHERE tenant=$5 AND hostname=$6 RETURNING hostname,verified_at,provider,provider_id,provider_status,provider_response,provider_updated`,
       [provider, providerId, providerStatus, JSON.stringify(data.providerResponse ?? {}), tenant, hostname])).rows[0] ?? null);
+  }
+
+  async alerts(tenant) {
+    return this.database.transaction(tenant, connection => collectAlerts(connection, tenant));
+  }
+
+  async pendingDomains(tenant) {
+    return this.database.transaction(tenant, async connection => (await connection.query(
+      "SELECT hostname,provider_id,provider_status FROM domains WHERE tenant=$1 AND provider_status<>'active' AND hostname<>'academy.avilaops.com' ORDER BY hostname LIMIT 100", [tenant])).rows);
   }
 
   async filterNewsletterRecipients(tenant, recipients = []) {
@@ -407,6 +417,26 @@ export class PostgresCatalog {
         try { automation = await provisionDomainThroughN8n({ tenant, hostname }); }
         catch (error) { automation = { configured: true, status: 'failed', error: error.message }; }
         send(201, { ...saved, automation }); return;
+      }
+      if (url.pathname === '/api/admin/alerts' && req.method === 'GET') {
+        if (role !== 'producer') { res.writeHead(403).end(); return; }
+        send(200, await this.alerts(tenant)); return;
+      }
+      const retryNotification = url.pathname.match(/^\/api\/admin\/notifications\/([a-f0-9-]{36})\/retry$/);
+      if (retryNotification && req.method === 'POST') {
+        if (role !== 'producer') { res.writeHead(403).end(); return; }
+        const retried = await this.database.transaction(tenant, async connection => (await connection.query(
+          "UPDATE notifications SET status='queued',attempts=0,updated_at=now() WHERE tenant=$1 AND id=$2 AND (status='failed' OR attempts>=5) RETURNING id,status", [tenant, retryNotification[1]])).rows[0]);
+        if (!retried) { send(404, { error: 'Notificação com falha não encontrada.' }); return; }
+        send(202, retried); return;
+      }
+      const diagnostics = url.pathname.match(/^\/api\/admin\/domains\/([^/]+)\/diagnostics$/);
+      if (diagnostics && req.method === 'GET') {
+        if (role !== 'producer') { res.writeHead(403).end(); return; }
+        const row = await this.database.transaction(tenant, async connection => (await connection.query(
+          'SELECT hostname,verification_token,verified_at,provider,provider_status,provider_updated FROM domains WHERE tenant=$1 AND hostname=$2', [tenant, decodeURIComponent(diagnostics[1]).toLowerCase()])).rows[0]);
+        if (!row) { send(404, { error: 'Domínio não encontrado.' }); return; }
+        send(200, await diagnoseDomain(row)); return;
       }
       const verifyDomain = url.pathname.match(/^\/api\/admin\/domains\/([^/]+)\/verify$/);
       if (verifyDomain && req.method === 'POST') {

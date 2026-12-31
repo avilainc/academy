@@ -1,0 +1,20 @@
+{
+  "name": "Academy • Sincronizar status de domínios",
+  "active": false,
+  "settings": { "executionOrder": "v1", "timezone": "America/Sao_Paulo" },
+  "nodes": [
+    { "parameters": { "rule": { "interval": [{ "field": "minutes", "minutesInterval": 10 }] } }, "id": "schedule", "name": "Agenda", "type": "n8n-nodes-base.scheduleTrigger", "typeVersion": 1.2, "position": [0, 0] },
+    { "parameters": { "url": "={{ $env.ACADEMY_ORIGIN + '/api/internal/domains/pending' }}", "sendHeaders": true, "headerParameters": { "parameters": [{ "name": "x-academy-internal-token", "value": "={{ $env.N8N_WEBHOOK_TOKEN }}" }] } }, "id": "pending", "name": "Domínios pendentes", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.5, "position": [240, 0] },
+    { "parameters": { "url": "={{ 'https://api.cloudflare.com/client/v4/zones/' + $env.CLOUDFLARE_ZONE_ID + '/custom_hostnames?hostname=' + encodeURIComponent($json.hostname) }}", "sendHeaders": true, "headerParameters": { "parameters": [{ "name": "Authorization", "value": "=Bearer {{ $env.CLOUDFLARE_API_TOKEN }}" }] } }, "id": "lookup", "name": "Cloudflare", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.5, "position": [480, 0] },
+    { "parameters": { "jsCode": "return $input.all().flatMap((item, index) => { const found = item.json.result?.[0]; if (!found) return []; const domain = $('Domínios pendentes').all()[index].json; const ssl = found.ssl?.status ?? 'unknown'; const status = found.status === 'active' && ssl === 'active' ? 'active' : found.status === 'active' ? 'ssl_' + ssl : found.status; return [{ json: { hostname: domain.hostname, provider: 'cloudflare', providerId: found.id, status, providerResponse: { status: found.status, ssl, errors: found.verification_errors ?? [] } } }]; });" }, "id": "map", "name": "Interpretar", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [720, 0] },
+    { "parameters": { "method": "POST", "url": "={{ $env.ACADEMY_ORIGIN + '/api/internal/domains/status' }}", "sendHeaders": true, "headerParameters": { "parameters": [{ "name": "x-academy-internal-token", "value": "={{ $env.N8N_WEBHOOK_TOKEN }}" }] }, "sendBody": true, "specifyBody": "json", "jsonBody": "={{ JSON.stringify($json) }}" }, "id": "save", "name": "Gravar na Academy", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.5, "position": [960, 0] }
+  ],
+  "connections": {
+    "Agenda": { "main": [[{ "node": "Domínios pendentes", "type": "main", "index": 0 }]] },
+    "Domínios pendentes": { "main": [[{ "node": "Cloudflare", "type": "main", "index": 0 }]] },
+    "Cloudflare": { "main": [[{ "node": "Interpretar", "type": "main", "index": 0 }]] },
+    "Interpretar": { "main": [[{ "node": "Gravar na Academy", "type": "main", "index": 0 }]] }
+  },
+  "pinData": {},
+  "tags": []
+}

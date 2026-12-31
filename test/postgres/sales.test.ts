@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { PostgresDatabase } from '../../persistence/postgres.ts';
 import { PostgresCommercial } from '../../persistence/commercial.ts';
 import { claimGrants } from '../../persistence/access.ts';
+import { collectAlerts } from '../../operations.ts';
 
 test('pagamento libera o curso, reembolso e atraso retiram, afiliado recebe após a garantia', async t => {
   if (!process.env.DATABASE_URL) { t.skip('DATABASE_URL não configurada para testes PostgreSQL.'); return; }
@@ -78,4 +79,24 @@ test('pagamento libera o curso, reembolso e atraso retiram, afiliado recebe apó
   const payout = await commercial.payoutAffiliate(tenant, affiliate.id, 'pix-123');
   assert.equal(Number(payout.amount_cents), 1000);
   await assert.rejects(() => commercial.payoutAffiliate(tenant, affiliate.id, 'pix-124'), /comissões aprovadas/);
+});
+
+test('pendências operacionais listam o pagamento com falha e somem após reprocessar', async t => {
+  if (!process.env.DATABASE_URL) { t.skip('DATABASE_URL não configurada para testes PostgreSQL.'); return; }
+  const database = new PostgresDatabase(process.env.DATABASE_URL, { maxConnections: 2 });
+  const commercial = new PostgresCommercial(database);
+  const tenant = `alerts-${randomUUID().slice(0, 8)}`;
+  const run = (sql, values = []) => database.transaction(tenant, async connection => (await connection.query(sql, values)).rows);
+  t.after(async () => {
+    for (const table of ['payment_events', 'academies']) await run(`DELETE FROM ${table}`);
+    await database.close();
+  });
+  await run('INSERT INTO academies(id,name) VALUES($1,$1)', [tenant]);
+  await commercial.payment(tenant, { provider: 'test', externalId: randomUUID(), eventType: 'payment', payload: { reference: `product:${randomUUID()}` } });
+  await commercial.processPayments(tenant);
+  const alerts = await database.transaction(tenant, connection => collectAlerts(connection, tenant));
+  assert.equal(alerts.length, 1);
+  assert.equal(alerts[0].detail, 'Produto não encontrado.');
+  assert.ok(await commercial.retryPayment(tenant, alerts[0].id));
+  assert.deepEqual(await database.transaction(tenant, connection => collectAlerts(connection, tenant)), []);
 });

@@ -1,0 +1,18 @@
+{
+  "name": "Academy • Alertas de falha",
+  "active": false,
+  "settings": { "executionOrder": "v1", "timezone": "America/Sao_Paulo" },
+  "nodes": [
+    { "parameters": { "rule": { "interval": [{ "field": "hours", "hoursInterval": 6 }] } }, "id": "schedule", "name": "Agenda", "type": "n8n-nodes-base.scheduleTrigger", "typeVersion": 1.2, "position": [0, 0] },
+    { "parameters": { "url": "={{ $env.ACADEMY_ORIGIN + '/api/internal/alerts' }}", "sendHeaders": true, "headerParameters": { "parameters": [{ "name": "x-academy-internal-token", "value": "={{ $env.N8N_WEBHOOK_TOKEN }}" }] } }, "id": "alerts", "name": "Pendências", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.5, "position": [240, 0] },
+    { "parameters": { "jsCode": "const rows = $input.all().map(item => item.json).filter(row => row.kind); if (!rows.length) return []; return [{ json: { to: $env.ACADEMY_ALERT_EMAIL, subject: 'Academy: ' + rows.length + ' pendência(s)', text: rows.map(row => '- ' + row.title + ': ' + (row.detail || '')).join('\\n') } }];" }, "id": "summary", "name": "Resumo", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [480, 0] },
+    { "parameters": { "method": "POST", "url": "={{ $env.ACADEMY_EMAIL_WEBHOOK_URL }}", "sendHeaders": true, "headerParameters": { "parameters": [{ "name": "Authorization", "value": "=Bearer {{ $env.ACADEMY_EMAIL_WEBHOOK_TOKEN }}" }] }, "sendBody": true, "specifyBody": "json", "jsonBody": "={{ JSON.stringify($json) }}" }, "id": "send", "name": "Enviar e-mail", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.5, "position": [720, 0] }
+  ],
+  "connections": {
+    "Agenda": { "main": [[{ "node": "Pendências", "type": "main", "index": 0 }]] },
+    "Pendências": { "main": [[{ "node": "Resumo", "type": "main", "index": 0 }]] },
+    "Resumo": { "main": [[{ "node": "Enviar e-mail", "type": "main", "index": 0 }]] }
+  },
+  "pinData": {},
+  "tags": []
+}

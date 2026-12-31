@@ -24,6 +24,8 @@ const assets = new Map([
   ['/professor', ['index.html', 'text/html']],
   ['/admin', ['admin.html', 'text/html']],
   ['/admin.js', ['admin.js', 'text/javascript']],
+  ['/operations.js', ['operations.js', 'text/javascript']],
+  ['/sales-access.js', ['sales-access.js', 'text/javascript']],
   ['/vendas', ['sales.html', 'text/html']],
   ['/sales.js', ['sales.js', 'text/javascript']],
   ['/training', ['training.html', 'text/html']],
@@ -148,6 +150,11 @@ export function academyServer(options = {}) {
           const due = await store.dueNotifications?.(tenant, Number(new URL(req.url, 'http://localhost').searchParams.get('limit') ?? 100));
           if (!due) { res.writeHead(501, {'Content-Type':'application/json'}).end(JSON.stringify({error:'Fila de notificações indisponível.'})); return; }
           res.writeHead(200, {'Content-Type':'application/json'}).end(JSON.stringify(due)); return;
+        }
+        if (req.method === 'GET' && (pathname === '/api/internal/domains/pending' || pathname === '/api/internal/alerts')) {
+          const rows = await (pathname === '/api/internal/alerts' ? store.alerts?.(tenant) : store.pendingDomains?.(tenant));
+          if (!rows) { res.writeHead(501, {'Content-Type':'application/json'}).end(JSON.stringify({error:'Indisponível neste armazenamento.'})); return; }
+          res.writeHead(200, {'Content-Type':'application/json'}).end(JSON.stringify(rows)); return;
         }
         if (pathname === '/api/internal/domains/status' && req.method === 'POST') {
           const saved = await store.updateDomainStatus?.(tenant, data);
